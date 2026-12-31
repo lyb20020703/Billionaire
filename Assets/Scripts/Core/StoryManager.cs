@@ -61,7 +61,7 @@ public class StoryManager : MonoBehaviour
     int lineIndex;
     bool isTransitioning;
     bool showingBackgroundA = true;
-    string currentCgKey;
+    int currentCgKey = -1;
     Coroutine autoAdvanceRoutine;
     Coroutine cgFadeRoutine;
 
@@ -153,13 +153,14 @@ public class StoryManager : MonoBehaviour
         storyBackgroundBGroup.alpha = 0f;
 
         var dialogueBox = CreateStoryDialogueBox(canvas.transform);
-        Anchor(dialogueBox.GetComponent<RectTransform>(), 0.06f, 0.04f, 0.94f, 0.32f);
+        Anchor(dialogueBox.GetComponent<RectTransform>(), 0.06f, 0.035f, 0.94f, 0.245f);
         var dialogueButton = dialogueBox.AddComponent<Button>();
         dialogueButton.onClick.AddListener(AdvanceLine);
 
         dialogueText = CreateText(dialogueBox.transform, "DialogueText", "", 34, TextAnchor.MiddleLeft, new Color(0.25f, 0.16f, 0.32f));
-        dialogueText.fontStyle = FontStyle.Bold;
-        AnchorWithOffsets(dialogueText.rectTransform, 0f, 0f, 1f, 1f, 72f, 64f, -72f, -58f);
+        DesignAtlas.Type(dialogueText,30);
+        dialogueButton.transition = Selectable.Transition.None;
+        AnchorWithOffsets(dialogueText.rectTransform, 0f, 0f, 1f, 1f, 48f, 41f, -48f, -10f);
 
         var continueHint = new GameObject("ContinueHint");
         continueHint.transform.SetParent(dialogueBox.transform, false);
@@ -168,23 +169,24 @@ public class StoryManager : MonoBehaviour
         continueRect.anchorMax = new Vector2(1f, 0f);
         continueRect.pivot = new Vector2(1f, 0.5f);
         continueRect.sizeDelta = new Vector2(190f, 42f);
-        continueRect.anchoredPosition = new Vector2(-58f, 42f);
+        continueRect.anchoredPosition = new Vector2(-24f, 24f);
 
         var hint = CreateText(continueHint.transform, "ContinueText", "点击继续", 17, TextAnchor.MiddleRight, new Color(0.36f, 0.22f, 0.42f));
-        hint.fontStyle = FontStyle.Bold;
+        DesignAtlas.Type(hint,18);
         Anchor(hint.rectTransform, 0f, 0f, 0.72f, 1f);
 
-        var continueIcon = CreateStoryImage(continueHint.transform, "ContinuePawIcon", "continue", Color.white, true);
+        var continueIcon = DesignAtlas.Print(continueHint.transform,StickerUI.Art("Decor",4),0,0,1,1).gameObject;
         var continueIconRect = continueIcon.GetComponent<RectTransform>();
         continueIconRect.anchorMin = new Vector2(1f, 0.5f);
         continueIconRect.anchorMax = new Vector2(1f, 0.5f);
         continueIconRect.pivot = new Vector2(1f, 0.5f);
-        continueIconRect.sizeDelta = new Vector2(54f, 42f);
+        continueIconRect.sizeDelta = new Vector2(32f, 32f);
         continueIconRect.anchoredPosition = new Vector2(-8f, 0f);
         continueIcon.GetComponent<Image>().raycastTarget = false;
 
         var skipButton = CreateButton(canvas.transform, "跳过", new Color(0.88f, 0.78f, 0.50f), SkipStory);
         Anchor(skipButton.GetComponent<RectTransform>(), 0.88f, 0.90f, 0.97f, 0.97f);
+        DesignAtlas.Command(skipButton,true,24);
         skipButton.transform.SetAsLastSibling();
         ButtonTextStyle.ApplyAllButtonsInScene();
     }
@@ -296,43 +298,8 @@ public class StoryManager : MonoBehaviour
         var obj = new GameObject("DialogueBox");
         obj.transform.SetParent(parent, false);
         var image = obj.AddComponent<Image>();
-        image.color = new Color(1f, 1f, 1f, 0.5f);
+        StickerUI.Paint(image,new Color(1,1,1,.95f),true);
         image.raycastTarget = true;
-        var sprite = LoadStorySprite("dialogue-rect");
-        if (sprite != null)
-        {
-            image.sprite = sprite;
-            image.type = Image.Type.Sliced;
-            image.preserveAspect = false;
-        }
-        else
-        {
-            image.color = new Color(1f, 0.96f, 1f, 0.5f);
-            Debug.LogWarning("StoryManager: missing Resources/UI/Story/dialogue-rect sprite. Using fallback white dialogue box.");
-        }
-
-        return obj;
-    }
-
-    GameObject CreateStoryImage(Transform parent, string name, string spriteKey, Color fallbackColor, bool preserveAspect)
-    {
-        var obj = new GameObject(name);
-        obj.transform.SetParent(parent, false);
-        var image = obj.AddComponent<Image>();
-        image.color = fallbackColor;
-        image.preserveAspect = preserveAspect;
-        var sprite = LoadStorySprite(spriteKey);
-        if (sprite != null)
-        {
-            image.sprite = sprite;
-            image.type = Image.Type.Simple;
-            image.preserveAspect = preserveAspect;
-        }
-        else
-        {
-            Debug.LogWarning($"StoryManager: missing Resources/UI/Story/{spriteKey} sprite. Using fallback color for {name}.");
-        }
-
         return obj;
     }
 
@@ -355,46 +322,26 @@ public class StoryManager : MonoBehaviour
         return image;
     }
 
-    string CgKeyForLine(int index)
+    static int CgKeyForLine(int index)
     {
-        if (index <= 1)
-        {
-            return "1贫穷的白泡泡";
-        }
-
-        if (index == 2)
-        {
-            return "2有钱梦";
-        }
-
-        if (index == 3)
-        {
-            return "3从天而降的金色信封";
-        }
-
-        if (index <= 6)
-        {
-            return "4一个亿奖金";
-        }
-
-        return "5隐藏条款";
+        if (index < 2) return 0;
+        if (index < 4) return index-1;
+        if (index < 7) return 3;
+        if (index < 11) return 4;
+        if (index < 16) return 5;
+        return index < 25 ? 6 : 7;
     }
 
-    void SetStoryCg(string cgKey)
+    void SetStoryCg(int cgKey)
     {
-        if (string.IsNullOrEmpty(cgKey) || cgKey == currentCgKey)
+        if (cgKey == currentCgKey) return;
+        var sprite = StickerUI.Art(cgKey < 4 ? "Story0" : "Story1",cgKey % 4);
+        if (!sprite)
         {
+            Debug.LogWarning("Missing story illustration " + cgKey);
             return;
         }
-
-        var sprite = LoadCgSprite(cgKey);
-        if (sprite == null)
-        {
-            Debug.LogWarning("Missing story CG: Resources/CG/" + cgKey);
-            return;
-        }
-
-        bool firstCg = string.IsNullOrEmpty(currentCgKey) && storyBackgroundA != null && storyBackgroundA.sprite == null;
+        bool firstCg = currentCgKey < 0;
         currentCgKey = cgKey;
         if (firstCg)
         {
@@ -414,6 +361,8 @@ public class StoryManager : MonoBehaviour
         CanvasGroup incomingGroup = showingBackgroundA ? storyBackgroundBGroup : storyBackgroundAGroup;
         CanvasGroup outgoingGroup = showingBackgroundA ? storyBackgroundAGroup : storyBackgroundBGroup;
 
+        incoming.transform.SetAsLastSibling();
+        outgoingGroup.alpha = 1f;
         ApplyStoryBackgroundSprite(incoming, sprite);
         incomingGroup.alpha = 0f;
         cgFadeRoutine = StartCoroutine(FadeStoryCg(incomingGroup, outgoingGroup));
@@ -429,7 +378,7 @@ public class StoryManager : MonoBehaviour
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / duration);
             incoming.alpha = t;
-            outgoing.alpha = 1f - t;
+
             yield return null;
         }
 
@@ -459,52 +408,6 @@ public class StoryManager : MonoBehaviour
         fitter.aspectRatio = sprite.rect.width / Mathf.Max(1f, sprite.rect.height);
     }
 
-    Sprite LoadCgSprite(string key)
-    {
-        if (string.IsNullOrEmpty(key))
-        {
-            return null;
-        }
-
-        string resourcePath = "CG/" + key;
-        var sprite = Resources.Load<Sprite>(resourcePath);
-        if (sprite != null)
-        {
-            return sprite;
-        }
-
-        var texture = Resources.Load<Texture2D>(resourcePath);
-        if (texture == null)
-        {
-            return null;
-        }
-
-        return Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
-    }
-
-    Sprite LoadStorySprite(string key)
-    {
-        if (string.IsNullOrEmpty(key))
-        {
-            return null;
-        }
-
-        string resourcePath = "UI/Story/" + key;
-        var sprite = Resources.Load<Sprite>(resourcePath);
-        if (sprite != null)
-        {
-            return sprite;
-        }
-
-        var texture = Resources.Load<Texture2D>(resourcePath);
-        if (texture == null)
-        {
-            return null;
-        }
-
-        return Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
-    }
-
     Text CreateText(Transform parent, string name, string value, int size, TextAnchor anchor, Color color)
     {
         var obj = new GameObject(name);
@@ -524,6 +427,7 @@ public class StoryManager : MonoBehaviour
     {
         var obj = CreatePanel(parent, label + "Button", color);
         var button = obj.AddComponent<Button>();
+        StickerMotion.Attach(button.transform);
         button.onClick.AddListener(onClick);
         SpaceGUIUtility.ApplySprite(obj.GetComponent<Image>(), SpaceGUIUtility.ButtonKey(label), color);
         var text = CreateText(obj.transform, "Text", label, 18, TextAnchor.MiddleCenter, Color.white);

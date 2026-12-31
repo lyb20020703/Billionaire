@@ -22,11 +22,24 @@ public class SlotView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
         slotTitle = title;
         clickHandler = onClick;
         background = gameObject.GetComponent<Image>() ?? gameObject.AddComponent<Image>();
-        background.sprite = LoadSlotSprite(slotIndex == 3 ? "tool-slot" : "action-slot");
-        background.color = Color.white;
-        background.preserveAspect = true;
-        background.type = Image.Type.Simple;
+        StickerUI.Paint(background,Color.white);
         background.raycastTarget = true;
+        if (slotIndex == 3)
+        {
+            var symbol = StickerUI.Layer(transform,"Tool",Color.white,.17f,.27f,.83f,.73f);
+            StickerUI.Picture(symbol,StickerUI.Art("StarterIcons",5));
+        }
+        else
+        {
+            Color paw = new Color32(249,207,138,255);
+            StickerUI.Layer(transform,"Pad",paw,.34f,.38f,.66f,.53f);
+            for (int i=0;i<4;i++)
+            {
+                float x = .22f + i*.15f;
+                float y = i==0 || i==3 ? .51f : .56f;
+                StickerUI.Layer(transform,"Toe",paw,x,y,x+.12f,y+.085f);
+            }
+        }
 
         var button = gameObject.GetComponent<Button>() ?? gameObject.AddComponent<Button>();
         button.onClick.RemoveAllListeners();
@@ -162,33 +175,15 @@ public class SlotView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
             return;
         }
 
-        var sprite = CardArtUtility.GetCardSprite(CurrentCard);
-        bool spriteFound = sprite != null;
         background.enabled = false;
         placeholderText.gameObject.SetActive(false);
         slotCardImage.gameObject.SetActive(true);
-        slotCardImage.sprite = sprite;
-        slotCardImage.preserveAspect = true;
+        bool spriteFound = StickerUI.Card(slotCardImage,CurrentCard,true);
+        slotCardImage.raycastTarget = true;
         slotCardImage.color = spriteFound ? Color.white : CurrentCard.color;
         cardNameFallbackText.gameObject.SetActive(!spriteFound);
         cardNameFallbackText.text = spriteFound ? "" : CurrentCard.cardName;
         Debug.Log($"SlotView.SetCard: slot={slotTitle} card={CurrentCard.cardName} spriteFound={spriteFound}");
     }
 
-    Sprite LoadSlotSprite(string key)
-    {
-        var sprite = Resources.Load<Sprite>("UI/Slots/" + key);
-        if (sprite != null)
-        {
-            return sprite;
-        }
-
-        var texture = Resources.Load<Texture2D>("UI/Slots/" + key);
-        if (texture == null)
-        {
-            return null;
-        }
-
-        return Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
-    }
 }

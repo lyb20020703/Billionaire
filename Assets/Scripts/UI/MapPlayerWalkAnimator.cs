@@ -13,49 +13,12 @@ public class MapPlayerWalkAnimator : MonoBehaviour
 
     public bool HasFrames => frames != null && frames.Length > 0;
 
-    public void Setup(Image targetImage, string resourcePrefix, int frameCount)
+    public void Setup(Image targetImage)
     {
         image = targetImage;
-        frames = new Sprite[frameCount];
-        int loaded = 0;
-        for (int i = 0; i < frameCount; i++)
-        {
-            string path = resourcePrefix + (i + 1);
-            var sprite = Resources.Load<Sprite>(path);
-            if (sprite == null)
-            {
-                var texture = Resources.Load<Texture2D>(path);
-                if (texture != null)
-                {
-                    sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
-                }
-            }
-
-            frames[i] = sprite;
-            if (sprite != null)
-            {
-                loaded++;
-            }
-        }
-
-        if (loaded == 0)
-        {
-            frames = System.Array.Empty<Sprite>();
-            Debug.LogWarning("Missing map player walk frames: " + resourcePrefix);
-            return;
-        }
-
-        var compactFrames = new Sprite[loaded];
-        int index = 0;
-        foreach (var frame in frames)
-        {
-            if (frame != null)
-            {
-                compactFrames[index++] = frame;
-            }
-        }
-
-        frames = compactFrames;
+        frames = new Sprite[4];
+        for (int i = 0; i < frames.Length; i++)
+            frames[i] = StickerUI.Art("WalkCycle",i) ?? StickerUI.Art("Hero");
         StopAtFirstFrame();
     }
 
@@ -66,6 +29,8 @@ public class MapPlayerWalkAnimator : MonoBehaviour
             return;
         }
 
+        frameIndex = 0;
+        image.sprite = frames[0];
         isPlaying = true;
         enabled = true;
     }
@@ -77,7 +42,7 @@ public class MapPlayerWalkAnimator : MonoBehaviour
         frameIndex = 0;
         if (HasFrames && image != null)
         {
-            image.sprite = frames[0];
+            image.sprite = StickerUI.Art("Hero") ?? frames[0];
         }
     }
 

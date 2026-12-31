@@ -17,8 +17,8 @@ public class UIManager : MonoBehaviour
     GameObject mapPanel;
     GameObject battlePanel;
     GameObject battleUIRoot;
-    GameObject jewelryBattleBackground;
-    GameObject jewelryBattleForeground;
+    GameObject venueBackground;
+    GameObject venueForeground;
     GameObject bossCharacterLayer;
     Image bossCharacterImage;
     Text bossCharacterText;
@@ -46,7 +46,10 @@ public class UIManager : MonoBehaviour
     Text spendPowerText;
     Text iouText;
     Text defeatedBossText;
-    Text buffText;
+    Text buffText, bestText, intent;
+    Button redraw, upgrade;
+    GameObject workshop;
+    RunGuide streetGuide, battleGuide;
     Text positionText;
     Text tileTypeText;
     Text tileDescriptionText;
@@ -65,7 +68,8 @@ public class UIManager : MonoBehaviour
     RectTransform bossActionBubbleRoot;
     GameObject dayEndOverlay;
     CanvasGroup dayEndCanvasGroup;
-    Text dayEndText;
+    Text dayHeading, deduction, tomorrow;
+    readonly Image[] stamps = new Image[7];
     Text shopIouText;
     Text shopSettlementText;
     Transform handRoot;
@@ -74,7 +78,8 @@ public class UIManager : MonoBehaviour
     RectTransform progressAnimationTarget;
     SlotView[] slotViews;
     Transform buffRoot;
-    Text endingText;
+    Text grade, verdict, balanceValue, winsValue, debtValue, buffsValue;
+    Image endingArt;
     Button enterShopButton;
     Button rollButton;
     Button endDayButton;
@@ -86,20 +91,17 @@ public class UIManager : MonoBehaviour
     float dicePointerAngle;
 
     readonly string[] slotTitles = { "行动槽①", "行动槽②", "行动槽③", "道具槽" };
-    const float MapCellWidth = 180f;
-    const float MapPlayerScreenX = 320f;
-    const float MapPlayerScreenY = 218f;
+    const float MapCellWidth = 97.5f;
+    const float MapPlayerScreenX = 244f;
+    const float MapPlayerScreenY = 279f;
     const float MapWorldHeight = 390f;
     const float MapWorldWidth = 32000f;
     const int MapVisualLeftPaddingTiles = 6;
-    const float MapRoadY = 194f;
-    const float MapGroundY = 216f;
-    const float MapNodeY = 234f;
-    const float MapStepY = 156.1f;
-    const float MapForegroundHeight = 330f;
-    const float MapForegroundY = -91f;
-    const float BattleCardWidth = 124f;
-    const float BattleCardHeight = 186f;
+    const float MapGroundY = 304f;
+    const float MapNodeY = 243f;
+    const float MapStepY = 210f;
+    const float BattleCardWidth = 147f;
+    const float BattleCardHeight = 213f;
     const float DicePointerMinAngle = -75f;
     const float DicePointerMaxAngle = 75f;
     const float DicePointerSwingSpeed = 0.55f;
@@ -122,6 +124,9 @@ public class UIManager : MonoBehaviour
         BuildBuffPanel();
         BuildEndingPanel();
         BuildDayEndOverlay();
+        streetGuide=new RunGuide(mapPanel.transform,game.Player,false);
+        battleGuide=new RunGuide(battleUIRoot.transform,game.Player,true);
+        RunGuide.MusicButton(mapPanel.transform,.011f,.922f);
         ButtonTextStyle.ApplyAllButtonsInScene();
     }
 
@@ -138,6 +143,7 @@ public class UIManager : MonoBehaviour
     public void ShowIOUShop()
     {
         SetPanels(shopPanel);
+        RefreshIOUShop();
     }
 
     public void ShowRandomEvent()
@@ -146,9 +152,16 @@ public class UIManager : MonoBehaviour
         BuildRandomEventChoices();
     }
 
+    readonly Dictionary<IOUShopItem,Text> prices = new Dictionary<IOUShopItem,Text>();
+
     public void RefreshIOUShop()
     {
-        shopIouText.text = $"当前欠条：{GameManager.Money(game.Player.iou)}";
+        foreach (var price in prices)
+            price.Value.text = game.Shop.DisplayPrice(price.Key).ToString("N0");
+        shopIouText.text = $"欠条 {game.Player.iou:N0}";
+        bool used=game.Player.upgradeDay==game.Player.day;
+        upgrade.interactable=!used;
+        upgrade.GetComponentInChildren<Text>().text=used?"今日已改造":$"每日改造  {game.Shop.UpgradePrice:N0}";
     }
 
     public void SetIOUShopSettlement(string settlementSummary)
@@ -180,9 +193,14 @@ public class UIManager : MonoBehaviour
         endDayButton.interactable = false;
     }
 
-    public System.Collections.IEnumerator PlayDayEndOverlay(string message)
+    public System.Collections.IEnumerator PlayDayEndOverlay(int day, long usedIOU)
     {
-        dayEndText.text = message;
+        dayHeading.text = $"DAY {day}  结束";
+        deduction.text = usedIOU > 0 ? "-" + GameManager.Money(usedIOU) : "0 元";
+        tomorrow.text = day >= 7 ? "正在结算最终结局" : $"进入 DAY {day+1}";
+        for (int i=0; i<stamps.Length; i++)
+            stamps[i].color = i+1 == day ? StickerUI.Yellow : i<day ? StickerUI.Blue : new Color32(225,232,238,255);
+        StickerMotion.Play(StickerMotion.Cue.Coin);
         dayEndOverlay.SetActive(true);
         dayEndCanvasGroup.alpha = 1f;
         yield return new WaitForSeconds(2f);
@@ -205,6 +223,7 @@ public class UIManager : MonoBehaviour
         if (startConsumeButton != null)
         {
             startConsumeButton.interactable = interactable;
+            redraw.interactable = interactable && !game.Battle.Redrawn && game.Battle.Runtime.hand.Count>0;
         }
     }
 
@@ -241,8 +260,10 @@ public class UIManager : MonoBehaviour
 
     public System.Collections.IEnumerator PlayBossActionAnimation(string moveName, string description, int damage)
     {
+        StickerMotion.Play(StickerMotion.Cue.Bubble,.32f);
         var parent = bossActionBubbleRoot == null ? battleUIRoot.transform : bossActionBubbleRoot;
-        var bubble = CreatePanel(parent, "BossActionBubble", new Color(0.78f, 0.20f, 0.35f, 0.92f));
+        var bubble = CreatePanel(parent, "BossActionBubble", StickerUI.Red);
+        StickerUI.Paint(bubble.GetComponent<Image>(),StickerUI.Red);
         var rt = bubble.GetComponent<RectTransform>();
         rt.anchorMin = new Vector2(0.5f, 0.5f);
         rt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -251,7 +272,8 @@ public class UIManager : MonoBehaviour
         var group = bubble.AddComponent<CanvasGroup>();
         group.alpha = 0f;
         var label = CreateText(bubble.transform, "Text", $"{moveName}\n{description}\n-{damage} 消费力", 17, TextAnchor.MiddleCenter, Color.white);
-        label.fontStyle = FontStyle.Bold;
+        DesignAtlas.Type(label,18);
+        label.color = Color.white;
         label.rectTransform.anchorMin = Vector2.zero;
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = new Vector2(8, 8);
@@ -266,9 +288,12 @@ public class UIManager : MonoBehaviour
             elapsed += Time.deltaTime;
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / popTime));
             rt.anchoredPosition = Vector2.Lerp(start, end, t);
+            if (bossCharacterImage)
+                bossCharacterImage.rectTransform.localRotation = Quaternion.Euler(0,0,-5f*Mathf.Sin(t*Mathf.PI));
             group.alpha = t;
             yield return null;
         }
+        if (bossCharacterImage) bossCharacterImage.rectTransform.localRotation = Quaternion.identity;
         rt.anchoredPosition = end;
         group.alpha = 1f;
         yield return new WaitForSeconds(0.8f);
@@ -322,11 +347,13 @@ public class UIManager : MonoBehaviour
 
         if (spendAmount > 0)
         {
+            StickerMotion.Play(StickerMotion.Cue.Coin);
             StartCoroutine(ShakeProgressBar());
             SpawnFloatingText("+" + GameManager.Money(spendAmount), target + new Vector3(0f, 34f, 0f), new Color(1f, 0.72f, 0.34f));
         }
         else if (energyAmount > 0)
         {
+            StickerMotion.Play(StickerMotion.Cue.Reward,.34f);
             StartCoroutine(PulseSpendPowerBar());
             SpawnFloatingText("+" + energyAmount, target + new Vector3(0f, 34f, 0f), new Color(0.45f, 0.88f, 1f));
         }
@@ -386,7 +413,7 @@ public class UIManager : MonoBehaviour
         }
 
         battleProgressBar?.SetValue(spent, target);
-        battleProgressValueText.text = $"{GameManager.Money(spent)} / {GameManager.Money(target)}";
+        battleProgressValueText.text = $"{spent:N0} / {target:N0}";
         RefreshBattleSpendPower();
     }
 
@@ -470,19 +497,23 @@ public class UIManager : MonoBehaviour
 
     public void ShowBuffChoice(List<BuffData> choices)
     {
+        StickerMotion.Play(StickerMotion.Cue.Reward);
         SetPanels(buffPanel);
         ClearChildren(buffRoot);
-        foreach (var buff in choices)
+        string[] icons = { "网购达人", "时间管理大师", "信用社会", "剁手党", "熬夜刷手机", "赌狗" };
+        Color[] colors = { StickerUI.Blue, StickerUI.Yellow, StickerUI.Red };
+        for (int i = 0; i < choices.Count; i++)
         {
-            var button = CreateButton(buffRoot, buff.buffName + "\n" + buff.description, new Color(0.92f, 0.93f, 0.96f), () => game.AddBuff(buff));
-            var image = button.GetComponent<Image>();
-            image.color = Color.Lerp(buff.color, Color.white, 0.35f);
-            SetSize(button.GetComponent<RectTransform>(), 300, 140);
+            var buff = choices[i];
+            var button = CreateButton(buffRoot, buff.buffName, Color.white, () => game.AddBuff(buff));
+            int icon = System.Array.IndexOf(icons, buff.buffName);
+            DesignAtlas.Perk(button,icon,colors[Mathf.Max(0,icon) % 3],buff.buffName,buff.description);
         }
     }
 
     public void ShowEnding()
     {
+        StickerMotion.Play(StickerMotion.Cue.Reward,.65f);
         SetPanels(endingPanel);
         string rating;
         string description;
@@ -519,7 +550,14 @@ public class UIManager : MonoBehaviour
         }
 
         EndingCollectionManager.UnlockEnding(endingId);
-        endingText.text = $"7 天结束\n\n剩余资产：{GameManager.Money(game.Player.balance)}\n击败 Boss 数：{game.Player.defeatedBossCount}\n当前欠条：{GameManager.Money(game.Player.iou)}\n拥有 Buff 数：{game.Player.buffs.Count}\n\n最终评级：{rating}\n{description}";
+        endingArt.sprite = StickerUI.Ending(endingId);
+        grade.text = rating;
+        verdict.text = description;
+        bestText.text = RunGuide.Record(game.Player.balance);
+        balanceValue.text = GameManager.Money(game.Player.balance);
+        winsValue.text = game.Player.defeatedBossCount.ToString();
+        debtValue.text = GameManager.Money(game.Player.iou);
+        buffsValue.text = game.Player.buffs.Count.ToString();
     }
 
     public void ShowBattleFailure(string message)
@@ -532,7 +570,9 @@ public class UIManager : MonoBehaviour
         rt.offsetMin = Vector2.zero;
         rt.offsetMax = Vector2.zero;
 
-        CreateText(overlay.transform, "FailureText", message, 28, TextAnchor.MiddleCenter, Color.white);
+        StickerUI.Paint(overlay.GetComponent<Image>(),StickerUI.Paper,true);
+        DesignAtlas.Print(overlay.transform,StickerUI.Art("Reactions",5),.33f,.575f,.67f,.975f);
+        StickerUI.Label(overlay.transform,message,26,.325f,.605f);
         var button = CreateButton(overlay.transform, "喵不买了", new Color(0.86f, 0.69f, 0.34f), () =>
         {
             Destroy(overlay);
@@ -557,10 +597,12 @@ public class UIManager : MonoBehaviour
         rt.offsetMax = Vector2.zero;
 
         var title = CreateText(overlay.transform, "Title", "消费力不足", 30, TextAnchor.MiddleCenter, Color.white);
-        title.fontStyle = FontStyle.Bold;
+        StickerUI.Paint(overlay.GetComponent<Image>(),StickerUI.Paper,true);
+        DesignAtlas.Type(title,30);
         Anchor(title.rectTransform, 0.08f, 0.70f, 0.92f, 0.90f);
 
         var body = CreateText(overlay.transform, "Body", "您的消费力太低，\n已经失去了购物欲望。\n\n无法进入店铺消费。", 22, TextAnchor.MiddleCenter, new Color(0.92f, 0.94f, 1f));
+        DesignAtlas.Type(body,21);
         Anchor(body.rectTransform, 0.08f, 0.30f, 0.92f, 0.68f);
 
         var button = CreateButton(overlay.transform, "知道了", new Color(0.86f, 0.69f, 0.34f), () =>
@@ -579,18 +621,19 @@ public class UIManager : MonoBehaviour
     public void RefreshMap()
     {
         TileType tile = game.Map.GetCurrentTileType();
-        dayText.text = $"DAY\n{game.Player.day} / 7";
-        assetText.text = $"账户余额\n{GameManager.Money(game.Player.balance)}";
-        spendPowerText.text = $"消费力\n{game.Player.currentSpendPower} / {PlayerState.MaxSpendPower}";
-        iouText.text = $"欠条\n{GameManager.Money(game.Player.iou)}";
-        defeatedBossText.text = $"击败 Boss\n{game.Player.defeatedBossCount}";
-        buffText.text = $"Buff\n{game.Player.buffs.Count}";
+        dayText.text = $"DAY {game.Player.day} / 7";
+        assetText.text = $"余额 {game.Player.balance:N0}";
+        spendPowerText.text = $"消费力 {game.Player.currentSpendPower} / {PlayerState.MaxSpendPower}";
+        iouText.text = $"欠条 {game.Player.iou:N0}";
+        defeatedBossText.text = $"击败 Boss {game.Player.defeatedBossCount}";
+        buffText.text = $"加成 {game.Player.buffs.Count}";
+        streetGuide.Map();
         positionText.text = $"位置 {game.Player.mapPosition}";
         tileTypeText.text = tile.ToString();
         tileDescriptionText.text = game.Map.GetCurrentTileDescription();
         tileShopText.text = "";
         lastDiceText.text = game.Player.lastDiceRoll <= 0 ? "点数：-" : $"点数：{game.Player.lastDiceRoll}";
-        diceRemainingText.text = $"剩余：{game.Player.diceRemaining}";
+        diceRemainingText.text = $"剩余 {game.Player.diceRemaining}";
 
         lastSettlementText.text = string.IsNullOrEmpty(game.Player.lastDaySettlement) ? "" : game.Player.lastDaySettlement;
         BuildMapVisual(game.Player.mapPosition);
@@ -608,7 +651,13 @@ public class UIManager : MonoBehaviour
 
     public void RefreshBattle(BattleRuntime runtime, CardData selectedCard)
     {
-        SetJewelryBattleBackgroundVisible(true);
+        SetVenueBackgroundVisible(true);
+        battleGuide.Battle(runtime);
+        intent.text=game.Battle.GetBossIntentText();
+        intent.transform.parent.GetComponent<Image>().color=runtime.currentRound>0 && runtime.currentRound%Mathf.Max(1,runtime.boss.bigMoveCooldown)==0
+            ? StickerUI.Yellow : StickerUI.Paper;
+        redraw.interactable=startConsumeButton.interactable && !game.Battle.Redrawn && runtime.hand.Count>0;
+        redraw.GetComponentInChildren<Text>().text=game.Battle.Redrawn?"本场已换牌":"重抽手牌  1次";
         battleUIRoot.transform.SetAsLastSibling();
 
         string statusHint = runtime.battleSpent >= runtime.boss.hpTarget
@@ -616,13 +665,13 @@ public class UIManager : MonoBehaviour
             : "消费卡和消费力卡共用行动槽。你要选择继续花钱，还是先恢复消费力。";
         if (playerBattleIouText != null)
         {
-            playerBattleIouText.text = $"欠条：{GameManager.Money(runtime.boss.rewardIOU)}";
+            playerBattleIouText.text = $"胜利欠条 {runtime.boss.rewardIOU:N0}";
         }
         if (playerBattleRoundText != null)
         {
-            playerBattleRoundText.text = $"回合：{runtime.currentRound}";
+            playerBattleRoundText.text = $"回合 {runtime.currentRound}";
         }
-        battleProgressValueText.text = $"{GameManager.Money(runtime.battleSpent)} / {GameManager.Money(runtime.boss.hpTarget)}";
+        battleProgressValueText.text = $"{runtime.battleSpent:N0} / {runtime.boss.hpTarget:N0}";
         RefreshBattleSpendPower();
         RefreshBossCharacter(runtime.boss, statusHint);
         battleProgressBar?.SetValue(runtime.battleSpent, runtime.boss.hpTarget);
@@ -677,7 +726,9 @@ public class UIManager : MonoBehaviour
 
         float cardWidth = BattleCardWidth;
         float cardHeight = BattleCardHeight;
-        float spacing = count > 1 ? Mathf.Min(140f, 900f / (count - 1)) : 0f;
+        float width = handRoot.GetComponent<RectTransform>().rect.width;
+        float available = width > 200f ? Mathf.Min(770f,width-cardWidth) : 770f;
+        float spacing = count > 1 ? Mathf.Min(131f,available / (count-1)) : 0f;
         float center = (count - 1) * 0.5f;
         for (int i = 0; i < count; i++)
         {
@@ -695,9 +746,9 @@ public class UIManager : MonoBehaviour
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = new Vector2(cardWidth, cardHeight);
             float x = offset * spacing;
-            float y = 64f + (1f - Mathf.Abs(normalized)) * 44f;
+            float y = 115f + (1f - normalized * normalized) * 12f;
             rt.anchoredPosition = new Vector2(x, y);
-            rt.localRotation = Quaternion.Euler(0f, 0f, normalized * 13f);
+            rt.localRotation = Quaternion.Euler(0f, 0f, -normalized * 11f);
             rt.localScale = Vector3.one;
         }
     }
@@ -912,8 +963,8 @@ public class UIManager : MonoBehaviour
         mapPanel = CreateFullPanel("MapPanel", new Color(1f, 1f, 1f, 0f));
         mapPanel.GetComponent<Image>().raycastTarget = false;
         CreateMapSkyBackground(mapPanel.transform);
-        CreateTopStatusBar();
         CreateMapArea();
+        CreateTopStatusBar();
         CreateTileInfoCard();
         CreateBottomActionArea();
     }
@@ -921,38 +972,35 @@ public class UIManager : MonoBehaviour
     void CreateTopStatusBar()
     {
         var bar = CreatePanel(mapPanel.transform, "TopStatusBar", new Color(0, 0, 0, 0));
-        Anchor(bar.GetComponent<RectTransform>(), 0.025f, 0.865f, 0.975f, 0.975f);
-        var layout = bar.AddComponent<HorizontalLayoutGroup>();
-        layout.spacing = 10;
-        layout.childForceExpandWidth = true;
-        layout.childForceExpandHeight = true;
-
-        // Future art hook: TopStatusBar icons can be added inside these card panels.
-        dayText = CreateStatusCard(bar.transform, "DayStatusCard");
-        assetText = CreateStatusCard(bar.transform, "AssetStatusCard");
-        spendPowerText = CreateStatusCard(bar.transform, "SpendPowerStatusCard");
-        iouText = CreateStatusCard(bar.transform, "IOUStatusCard");
-        defeatedBossText = CreateStatusCard(bar.transform, "DefeatedBossStatusCard");
-        buffText = CreateStatusCard(bar.transform, "BuffStatusCard");
+        Anchor(bar.GetComponent<RectTransform>(),0,.911f,1,.984f);
+        DesignAtlas.Rays(bar.transform,.084f,.5f,true,StickerUI.Yellow,23);
+        DesignAtlas.Rays(bar.transform,.915f,.5f,false,StickerUI.Yellow,23);
+        dayText = Status(bar.transform,"Day",.084f,.264f);
+        assetText = Status(bar.transform,"Balance",.277f,.507f);
+        spendPowerText = Status(bar.transform,"Power",.522f,.743f);
+        iouText = Status(bar.transform,"IOU",.755f,.915f);
+        defeatedBossText = StickerUI.Label(mapPanel.transform,"",17,.03f,.085f);
+        buffText = StickerUI.Label(mapPanel.transform,"",17,.03f,.085f);
+        Anchor(defeatedBossText.rectTransform,.016f,.014f,.149f,.07f);
+        Anchor(buffText.rectTransform,.15f,.014f,.223f,.07f);
+        defeatedBossText.color = buffText.color = Color.white;
     }
 
-    Text CreateStatusCard(Transform parent, string name)
+    Text Status(Transform parent,string id,float left,float right)
     {
-        var card = CreatePanel(parent, name, new Color(0.14f, 0.16f, 0.20f, 0.92f));
-        var text = CreateText(card.transform, "Text", "", 16, TextAnchor.MiddleCenter, Color.white);
-        text.fontStyle = FontStyle.Bold;
-        text.rectTransform.anchorMin = Vector2.zero;
-        text.rectTransform.anchorMax = Vector2.one;
-        text.rectTransform.offsetMin = new Vector2(6, 4);
-        text.rectTransform.offsetMax = new Vector2(-6, -4);
-        return text;
+        var chip = StickerUI.Layer(parent,id,Color.white,left,0,right,1);
+        float iconWidth = .041f/(right-left);
+        DesignAtlas.Print(chip.transform,StickerUI.Symbol(id),.04f,.07f,.04f+iconWidth,.93f);
+        var label = StickerUI.Label(chip.transform,"",27,0,1);
+        Anchor(label.rectTransform,.04f+iconWidth,.01f,.955f,.99f);
+        return label;
     }
 
     void CreateMapArea()
     {
         var mapArea = CreatePanel(mapPanel.transform, "MapViewport", new Color(1f, 1f, 1f, 0f));
         mapViewport = mapArea.GetComponent<RectTransform>();
-        Anchor(mapViewport, 0f, 0f, 1f, 0.855f);
+        Anchor(mapViewport, 0f, 0f, 1f, 0.905f);
         mapArea.AddComponent<RectMask2D>();
         mapArea.GetComponent<Image>().raycastTarget = false;
 
@@ -981,15 +1029,12 @@ public class UIManager : MonoBehaviour
         playerMarker.anchorMin = new Vector2(0f, 0f);
         playerMarker.anchorMax = new Vector2(0f, 0f);
         playerMarker.pivot = new Vector2(0.5f, 0.5f);
-        playerMarker.sizeDelta = new Vector2(96f, 112f);
+        playerMarker.sizeDelta = new Vector2(206f, 183f);
         playerMarker.anchoredPosition = new Vector2(MapPlayerScreenX, MapPlayerScreenY);
         var playerImage = playerMarker.GetComponent<Image>();
         playerImage.color = Color.white;
         playerImage.preserveAspect = true;
         playerImage.raycastTarget = false;
-        var playerAnimator = playerMarker.gameObject.AddComponent<Animator>();
-        playerAnimator.runtimeAnimatorController = Resources.Load<RuntimeAnimatorController>("MapPlayerWalk/WhiteBubbleMap");
-        playerAnimator.enabled = false;
         var markerLabel = CreateText(playerMarker, "MarkerLabel", "白\n泡", 18, TextAnchor.MiddleCenter, new Color(0.38f, 0.18f, 0.24f));
         markerLabel.fontStyle = FontStyle.Bold;
         markerLabel.rectTransform.anchorMin = Vector2.zero;
@@ -997,11 +1042,12 @@ public class UIManager : MonoBehaviour
         markerLabel.rectTransform.offsetMin = Vector2.zero;
         markerLabel.rectTransform.offsetMax = Vector2.zero;
         playerWalkAnimator = playerMarker.gameObject.AddComponent<MapPlayerWalkAnimator>();
-        playerWalkAnimator.Setup(playerImage, "MapPlayerWalk/walk", 5);
+        playerWalkAnimator.Setup(playerImage);
         markerLabel.gameObject.SetActive(!playerWalkAnimator.HasFrames);
 
-        positionText = CreateText(mapArea.transform, "PositionText", "", 16, TextAnchor.UpperLeft, new Color(0.93f, 0.90f, 0.78f));
-        Anchor(positionText.rectTransform, 0.025f, 0.86f, 0.32f, 0.96f);
+        positionText = CreateText(mapArea.transform, "PositionText", "", 16, TextAnchor.UpperLeft, Color.black);
+        Anchor(positionText.rectTransform, 0.92f, 0.014f, 1f, 0.07f);
+        positionText.color = Color.white;
     }
 
     void CreateMapSkyBackground(Transform parent)
@@ -1016,15 +1062,18 @@ public class UIManager : MonoBehaviour
         image.color = Color.white;
         image.preserveAspect = true;
 
-        var sprite = LoadMapBackgroundSprite("sky");
+        var sprite = StickerUI.Art("CityPlate");
         if (sprite != null)
         {
             image.sprite = sprite;
             image.type = Image.Type.Simple;
 
+            rt.anchorMax = new Vector2(1,0);
+            rt.pivot = new Vector2(.5f,0);
+            rt.anchoredPosition = new Vector2(0,MapGroundY-1);
             var fitter = skyObject.AddComponent<AspectRatioFitter>();
-            fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-            fitter.aspectRatio = sprite.rect.width / Mathf.Max(1f, sprite.rect.height);
+            fitter.aspectMode = AspectRatioFitter.AspectMode.WidthControlsHeight;
+            fitter.aspectRatio = sprite.rect.width / sprite.rect.height;
         }
         else
         {
@@ -1070,6 +1119,11 @@ public class UIManager : MonoBehaviour
         CreateHiddenMapLog(bottom.transform);
         CreateDicePanel(bottom.transform);
 
+        DesignAtlas.Print(mapPanel.transform,StickerUI.Art("Decor",1),-.05f,-.086f,.066f,.14f);
+        DesignAtlas.Print(mapPanel.transform,StickerUI.Art("Decor",1),.925f,-.086f,1.056f,.16f);
+        Anchor(defeatedBossText.rectTransform,.067f,.012f,.18f,.075f);
+        Anchor(buffText.rectTransform,.18f,.012f,.246f,.075f);
+        Anchor(positionText.rectTransform,.863f,.014f,.95f,.07f);
         lastSettlementText = CreateText(mapPanel.transform, "SettlementText", "", 16, TextAnchor.MiddleCenter, new Color(1f, 0.84f, 0.40f));
         Anchor(lastSettlementText.rectTransform, 0.28f, 0.305f, 0.72f, 0.345f);
     }
@@ -1096,7 +1150,7 @@ public class UIManager : MonoBehaviour
 
         var wheel = CreatePanel(dicePanel.transform, "DiceImage", new Color(1f, 1f, 1f, 0f));
         var wheelImage = wheel.GetComponent<Image>();
-        wheelImage.sprite = LoadMapBackgroundSprite("dice");
+        wheelImage.sprite = StickerUI.Wheel(wheelImage.rectTransform,DicePointerMaxAngle);
         wheelImage.color = wheelImage.sprite == null ? new Color(0.94f, 0.76f, 0.32f, 0.92f) : Color.white;
         wheelImage.preserveAspect = true;
         wheelImage.raycastTarget = true;
@@ -1107,21 +1161,21 @@ public class UIManager : MonoBehaviour
         wheelRt.anchorMin = new Vector2(0.5f, 0f);
         wheelRt.anchorMax = new Vector2(0.5f, 0f);
         wheelRt.pivot = new Vector2(0.5f, 0f);
-        float diceWidth = 391.3735f;
+        float diceWidth = 358f;
         float diceHeight = diceWidth;
         if (wheelImage.sprite != null)
         {
             diceHeight = diceWidth * wheelImage.sprite.rect.height / Mathf.Max(1f, wheelImage.sprite.rect.width);
         }
         wheelRt.sizeDelta = new Vector2(diceWidth, diceHeight);
-        wheelRt.anchoredPosition = new Vector2(0f, -32f);
+        wheelRt.anchoredPosition = Vector2.zero;
 
         dicePointerPivot = CreatePanel(dicePanel.transform, "DicePointer", new Color(1f, 1f, 1f, 0f)).GetComponent<RectTransform>();
         dicePointerPivot.anchorMin = new Vector2(0.5f, 0f);
         dicePointerPivot.anchorMax = new Vector2(0.5f, 0f);
         dicePointerPivot.pivot = new Vector2(0.5f, 0.5f);
         dicePointerPivot.sizeDelta = Vector2.zero;
-        dicePointerPivot.anchoredPosition = new Vector2(0f, diceHeight * 0.5f - 32f);
+        dicePointerPivot.anchoredPosition = new Vector2(0f, 0f);
         dicePointerPivot.GetComponent<Image>().raycastTarget = false;
 
         var pointerImageObject = new GameObject("DicePointerImage");
@@ -1135,16 +1189,23 @@ public class UIManager : MonoBehaviour
         dicePointerImage.anchorMax = new Vector2(0.5f, 0.5f);
         dicePointerImage.pivot = new Vector2(0.5f, 0f);
         dicePointerImage.sizeDelta = new Vector2(24f, 228f);
-        dicePointerImage.anchoredPosition = new Vector2(0f, -100f);
+        dicePointerImage.anchoredPosition = Vector2.zero;
         dicePointerImage.localRotation = Quaternion.identity;
-        dicePointerImage.localScale = new Vector3(1f, 0.7749f, 1f);
+        dicePointerImage.localScale = new Vector3(.85f, .49f, 1f);
+        DesignAtlas.Rays(dicePanel.transform,.235f,.406f,true,StickerUI.Yellow,18);
+        DesignAtlas.Rays(dicePanel.transform,.765f,.406f,false,StickerUI.Yellow,18);
+        StickerUI.Layer(dicePanel.transform,"Hub",Color.black,.475f,-.064f,.525f,.067f);
+        StickerUI.Layer(dicePanel.transform,"Roll",Color.white,.00f,.05f,.18f,.25f);
+        StickerUI.Layer(dicePanel.transform,"Remaining",Color.white,.812f,.05f,1.1f,.34f);
         dicePointerAngle = 0f;
         dicePointerPivot.localRotation = Quaternion.identity;
 
-        lastDiceText = CreateText(dicePanel.transform, "LastDiceText", "", 17, TextAnchor.MiddleCenter, Color.white);
+        lastDiceText = CreateText(dicePanel.transform, "LastDiceText", "", 21, TextAnchor.MiddleCenter, Color.black);
         Anchor(lastDiceText.rectTransform, 0.00f, 0.08f, 0.20f, 0.22f);
-        diceRemainingText = CreateText(dicePanel.transform, "DiceRemainingText", "", 17, TextAnchor.MiddleCenter, Color.white);
-        Anchor(diceRemainingText.rectTransform, 0.80f, 0.08f, 1.00f, 0.22f);
+        diceRemainingText = CreateText(dicePanel.transform, "DiceRemainingText", "", 21, TextAnchor.MiddleCenter, Color.black);
+        DesignAtlas.Type(diceRemainingText,30);
+        DesignAtlas.Type(lastDiceText,21);
+        Anchor(diceRemainingText.rectTransform,.82f,.05f,1.09f,.34f);
 
         enterShopButton = CreateButton(dicePanel.transform, "触发当前格子", new Color(0.92f, 0.62f, 0.36f), () => game.Map.TriggerCurrentTile());
         endDayButton = CreateButton(dicePanel.transform, "结束当天", new Color(0.58f, 0.72f, 0.42f), () => game.Day.EndDay());
@@ -1160,6 +1221,7 @@ public class UIManager : MonoBehaviour
         }
 
         dicePointerSwinging = false;
+        StickerMotion.Play(StickerMotion.Cue.Card);
         int roll = DiceRollFromPointerAngle(dicePointerAngle);
         game.Player.lastDiceRoll = roll;
         if (lastDiceText != null)
@@ -1246,7 +1308,7 @@ public class UIManager : MonoBehaviour
     void BuildBattlePanel()
     {
         battlePanel = CreateFullPanel("BattlePanel", new Color(0.11f, 0.11f, 0.13f));
-        CreateJewelryBattleBackgroundLayers();
+        CreateVenueBackgroundLayers();
 
         battleUIRoot = CreatePanel(battlePanel.transform, "BattleUIRoot", new Color(0, 0, 0, 0));
         Anchor(battleUIRoot.GetComponent<RectTransform>(), 0f, 0f, 1f, 1f);
@@ -1263,19 +1325,23 @@ public class UIManager : MonoBehaviour
             new Color(1.00f, 0.78f, 0.12f),
             new Color(1.00f, 0.73f, 0.25f));
         progressAnimationTarget = progressBack.GetComponent<RectTransform>();
-        Anchor(progressBack.GetComponent<RectTransform>(), 0.035f, 0.846f, 0.965f, 0.884f);
+        Anchor(progressBack.GetComponent<RectTransform>(), 0.287f, 0.867f, 0.724f, 0.937f);
         progressAnimationTarget.offsetMin += new Vector2(0f, 20f);
         progressAnimationTarget.offsetMax += new Vector2(0f, 20f);
         battleProgressBar = progressBack.GetComponent<GlossyProgressBar>();
         battleProgressValueText = CreateText(battleRoot, "SpendProgressValueText", "", 16, TextAnchor.MiddleCenter, Color.white);
+        battleProgressValueText.color = Color.black;
+        DesignAtlas.Type(battleProgressValueText,29);
         battleProgressValueText.fontStyle = FontStyle.Bold;
         battleProgressBar.valueText = battleProgressValueText;
-        Anchor(battleProgressValueText.rectTransform, 0.035f, 0.818f, 0.965f, 0.842f);
+        Anchor(battleProgressValueText.rectTransform, 0.511f, 0.895f, 0.715f, 0.965f);
 
+        DesignAtlas.Rays(progressAnimationTarget,0,.5f,true,StickerUI.Red,24);
+        DesignAtlas.Rays(progressAnimationTarget,1,.5f,false,StickerUI.Red,24);
         var battlefield = CreatePanel(battleRoot, "Battlefield", new Color(0, 0, 0, 0));
         var battlefieldRect = battlefield.GetComponent<RectTransform>();
-        Anchor(battlefieldRect, 0.24f, 0.24f, 0.78f, 0.70f);
-        battlefieldRect.offsetMin = new Vector2(0f, -18f);
+        Anchor(battlefieldRect, 0.155f, 0.264f, 0.768f, 0.764f);
+        battlefieldRect.offsetMin = new Vector2(0f, -14f);
         battlefieldRect.offsetMax = new Vector2(0f, -18f);
         battlefieldRect.pivot = new Vector2(0.5f, 0.5f);
         battlefieldRect.localRotation = Quaternion.identity;
@@ -1284,12 +1350,12 @@ public class UIManager : MonoBehaviour
         handRoot = CreatePanel(battleRoot, "HandRoot", new Color(0.18f, 0.19f, 0.22f, 0.88f)).transform;
         handRoot.GetComponent<Image>().color = new Color(0, 0, 0, 0);
         handRoot.GetComponent<Image>().raycastTarget = false;
-        Anchor(handRoot.GetComponent<RectTransform>(), 0.12f, -0.02f, 0.88f, 0.27f);
+        Anchor(handRoot.GetComponent<RectTransform>(), 0.222f, 0f, 0.915f, 0.30f);
 
         var slotRoot = CreatePanel(battlefield.transform, "SlotRoot", new Color(0, 0, 0, 0)).transform;
         Anchor(slotRoot.GetComponent<RectTransform>(), 0.02f, 0.16f, 0.98f, 0.74f);
         var slotLayout = slotRoot.gameObject.AddComponent<HorizontalLayoutGroup>();
-        slotLayout.spacing = 10;
+        slotLayout.spacing = 15;
         slotLayout.childForceExpandWidth = false;
         slotLayout.childForceExpandHeight = false;
         slotLayout.childControlWidth = true;
@@ -1302,21 +1368,30 @@ public class UIManager : MonoBehaviour
             var slotColor = i == 3 ? new Color(0.20f, 0.72f, 0.34f, 0.42f) : new Color(1f, 0.42f, 0.68f, 0.42f);
             var slotObject = CreatePanel(slotRoot, "Slot_" + i, slotColor);
             var slotLayoutElement = slotObject.AddComponent<LayoutElement>();
-            slotLayoutElement.preferredWidth = BattleCardWidth;
-            slotLayoutElement.preferredHeight = BattleCardHeight;
+            slotLayoutElement.preferredWidth = 143f;
+            slotLayoutElement.preferredHeight = 183f;
             slotViews[i] = slotObject.AddComponent<SlotView>();
             slotViews[i].Setup(slotIndex, slotTitles[i], index => game.Battle.ClickSlot(index));
         }
 
+        var preview=StickerUI.Layer(battleRoot,"Intent",StickerUI.Paper,.726f,.82f,.985f,.966f);
+        intent=StickerUI.Label(preview.transform,"",19,.07f,.93f);
+        intent.horizontalOverflow=HorizontalWrapMode.Wrap;
+        redraw=CreateButton(battleRoot,"重抽手牌",Color.white,()=>game.Battle.Redraw());
+        Anchor(redraw.GetComponent<RectTransform>(),.8f,.235f,.968f,.302f);
+        DesignAtlas.Command(redraw,false,19);
         var actionRow = CreatePanel(battleRoot, "ActionRow", new Color(0, 0, 0, 0));
         battleActionRow = actionRow.transform;
-        Anchor(actionRow.GetComponent<RectTransform>(), 0.82f, 0.34f, 0.965f, 0.56f);
+        Anchor(actionRow.GetComponent<RectTransform>(), 0.767f, 0.314f, 0.99f, 0.606f);
         var actionLayout = actionRow.AddComponent<VerticalLayoutGroup>();
-        actionLayout.spacing = 28;
+        actionLayout.spacing = 2;
+        actionLayout.childControlWidth = actionLayout.childControlHeight = true;
         actionLayout.childForceExpandWidth = true;
         actionLayout.childForceExpandHeight = true;
         startConsumeButton = CreateButton(actionRow.transform, "开始消费", new Color(0.92f, 0.55f, 0.32f), OnStartConsumeButtonClicked);
-        CreateButton(actionRow.transform, "喵不买了", new Color(0.45f, 0.55f, 0.66f), OnReturnMapButtonClicked);
+        DesignAtlas.ButtonArt(startConsumeButton,DesignAtlas.Cut(5,1285,370,372,140));
+        var leaveBattle = CreateButton(actionRow.transform, "喵不买了", new Color(0.45f, 0.55f, 0.66f), OnReturnMapButtonClicked);
+        DesignAtlas.ButtonArt(leaveBattle,DesignAtlas.Cut(5,1305,511,351,133));
 
         var logText = CreateText(battleRoot, "BattleLog", "", 15, TextAnchor.UpperLeft, Color.white);
         Anchor(logText.rectTransform, 0.24f, 0.255f, 0.76f, 0.285f);
@@ -1328,27 +1403,15 @@ public class UIManager : MonoBehaviour
     {
         var root = CreatePanel(battleRoot, "PlayerBattleStatusPanel", Color.white);
         playerAvatarRoot = root.GetComponent<RectTransform>();
-        Anchor(playerAvatarRoot, 0.026f, 0.045f, 0.335f, 0.245f);
+        Anchor(playerAvatarRoot, 0.017f, 0.021f, 0.237f, 0.237f);
         var panelImage = root.GetComponent<Image>();
-        panelImage.sprite = LoadSprite("UI/Player/avatar-frame");
-        panelImage.preserveAspect = true;
+        StickerUI.Paint(panelImage,StickerUI.Blue);
         panelImage.raycastTarget = false;
-
-        var avatarObject = CreatePanel(root.transform, "PlayerAvatarImage", new Color(1f, 1f, 1f, 0.90f));
-        var avatarImage = avatarObject.GetComponent<Image>();
-        avatarImage.raycastTarget = false;
-        var avatarRt = avatarObject.GetComponent<RectTransform>();
-        avatarRt.anchorMin = new Vector2(0.17f, 0.50f);
-        avatarRt.anchorMax = new Vector2(0.17f, 0.50f);
-        avatarRt.pivot = new Vector2(0.5f, 0.5f);
-        avatarRt.sizeDelta = new Vector2(72f, 72f);
-        avatarRt.anchoredPosition = Vector2.zero;
-
-        var avatarLabel = CreateText(avatarObject.transform, "PlayerAvatarPlaceholderText", "喵", 30, TextAnchor.MiddleCenter, new Color(0.88f, 0.58f, 0.75f));
-        avatarLabel.fontStyle = FontStyle.Bold;
-        avatarLabel.raycastTarget = false;
-        Anchor(avatarLabel.rectTransform, 0f, 0f, 1f, 1f);
-
+        DesignAtlas.Print(root.transform,DesignAtlas.Cut(5,16,590,250,137),-.025f,.94f,.68f,1.65f);
+        StickerUI.Layer(root.transform,"Wallet",Color.white,.04f,.345f,.96f,.61f);
+        StickerUI.Layer(root.transform,"Round",Color.white,.04f,.04f,.96f,.305f);
+        DesignAtlas.Print(root.transform,StickerUI.Symbol("IOU"),.10f,.36f,.23f,.59f);
+        DesignAtlas.Print(root.transform,StickerUI.Symbol("Day"),.10f,.065f,.23f,.28f);
         var barBack = CreateGlossyProgressBar(
             root.transform,
             "SpendPowerBar",
@@ -1359,16 +1422,19 @@ public class UIManager : MonoBehaviour
             new Color(0.55f, 0.92f, 1.00f));
         spendPowerBar = barBack.GetComponent<GlossyProgressBar>();
         var barBackRt = barBack.GetComponent<RectTransform>();
-        Anchor(barBackRt, 0.38f, 0.60f, 0.91f, 0.75f);
+        Anchor(barBackRt, 0.04f, 0.65f, 0.961f, 0.92f);
         spendPowerAnimationTarget = barBackRt;
 
         spendPowerBattleText = CreateText(root.transform, "SpendPowerText", "", 15, TextAnchor.MiddleCenter, Color.white);
+        DesignAtlas.Print(root.transform,StickerUI.Symbol("Power"),.10f,.675f,.23f,.89f);
+        DesignAtlas.Type(spendPowerBattleText,21);
         spendPowerBattleText.fontStyle = FontStyle.Bold;
         spendPowerBattleText.raycastTarget = false;
         spendPowerBar.valueText = spendPowerBattleText;
-        Anchor(spendPowerBattleText.rectTransform, 0.39f, 0.60f, 0.90f, 0.75f);
+        Anchor(spendPowerBattleText.rectTransform, 0.305f, 0.65f, 0.961f, 0.92f);
 
         spendPowerStateText = CreateTMPText(root.transform, "SpendPowerStateText", "", 13, TextAlignmentOptions.Center, new Color32(95, 211, 122, 255));
+        spendPowerStateText.gameObject.SetActive(false);
         spendPowerStateText.fontStyle = FontStyles.Bold;
         spendPowerStateText.raycastTarget = false;
         var stateRt = spendPowerStateText.rectTransform;
@@ -1378,22 +1444,33 @@ public class UIManager : MonoBehaviour
         stateRt.offsetMax = Vector2.zero;
 
         playerBattleIouText = CreateText(root.transform, "PlayerBattleIOUText", "", 15, TextAnchor.MiddleLeft, Color.white);
+        DesignAtlas.Type(playerBattleIouText,20);
         playerBattleIouText.fontStyle = FontStyle.Bold;
         playerBattleIouText.raycastTarget = false;
-        Anchor(playerBattleIouText.rectTransform, 0.39f, 0.30f, 0.92f, 0.45f);
+        Anchor(playerBattleIouText.rectTransform, 0.27f, 0.345f, 0.95f, 0.61f);
 
         playerBattleRoundText = CreateText(root.transform, "PlayerBattleRoundText", "", 15, TextAnchor.MiddleLeft, Color.white);
+        DesignAtlas.Type(playerBattleRoundText,21);
         playerBattleRoundText.fontStyle = FontStyle.Bold;
         playerBattleRoundText.raycastTarget = false;
-        Anchor(playerBattleRoundText.rectTransform, 0.39f, 0.14f, 0.92f, 0.29f);
+        Anchor(playerBattleRoundText.rectTransform, 0.27f, 0.04f, 0.95f, 0.305f);
     }
 
-    void CreateJewelryBattleBackgroundLayers()
+    void CreateVenueBackgroundLayers()
     {
-        jewelryBattleBackground = CreateBattleSceneImageLayer("JewelryShop_Background", "UI/Battle/jewelry-background", false);
+        venueBackground = CreateBattleSceneImageLayer("Cafe", "StickerV2/BattlePlate", false);
         CreateBossCharacterLayer();
-        jewelryBattleForeground = CreateBattleSceneImageLayer("JewelryShop_Foreground", "UI/Battle/jewelry-foreground", true);
-        SetJewelryBattleBackgroundVisible(false);
+        // A second clipped region of the same plate masks the merchant below the counter.
+        var table = StickerUI.Art("BattlePlate");
+        var layer = new GameObject("TableEdge",typeof(RectTransform),typeof(RawImage));
+        layer.transform.SetParent(battlePanel.transform,false);
+        var edge = layer.GetComponent<RawImage>();
+        edge.texture = table.texture;
+        edge.uvRect = new Rect(0,0,1,.592f);
+        edge.raycastTarget = false;
+        Anchor(edge.rectTransform,0,0,1,.592f);
+        venueForeground = layer;
+        SetVenueBackgroundVisible(false);
     }
 
     GameObject CreateFloatingCardVisual(CardData card, string objectName)
@@ -1403,21 +1480,7 @@ public class UIManager : MonoBehaviour
         obj.transform.SetAsLastSibling();
         var image = obj.GetComponent<Image>();
         image.raycastTarget = false;
-        var sprite = CardArtUtility.GetCardSprite(card);
-        if (sprite != null)
-        {
-            image.sprite = sprite;
-            image.color = Color.white;
-            image.preserveAspect = true;
-        }
-        else
-        {
-            image.color = card.color;
-            var label = CreateText(obj.transform, "FallbackName", card.cardName, 16, TextAnchor.MiddleCenter, Color.black);
-            label.fontStyle = FontStyle.Bold;
-            Anchor(label.rectTransform, 0.08f, 0.08f, 0.92f, 0.92f);
-        }
-
+        StickerUI.Card(image,card);
         EnsureCanvasGroup(obj, false, false);
         return obj;
     }
@@ -1562,8 +1625,7 @@ public class UIManager : MonoBehaviour
         Anchor(bossCharacterText.rectTransform, 0.08f, 0.08f, 0.92f, 0.92f);
 
         bossActionBubbleRoot = CreatePanel(bossCharacterLayer.transform, "BossActionBubbleRoot", new Color(0, 0, 0, 0)).GetComponent<RectTransform>();
-        bossActionBubbleRoot.anchorMin = new Vector2(0.58f, 0.58f);
-        bossActionBubbleRoot.anchorMax = new Vector2(0.76f, 0.72f);
+        bossActionBubbleRoot.anchorMin = bossActionBubbleRoot.anchorMax = new Vector2(.435f,.655f);
         bossActionBubbleRoot.offsetMin = Vector2.zero;
         bossActionBubbleRoot.offsetMax = Vector2.zero;
     }
@@ -1610,16 +1672,16 @@ public class UIManager : MonoBehaviour
         return obj;
     }
 
-    void SetJewelryBattleBackgroundVisible(bool visible)
+    void SetVenueBackgroundVisible(bool visible)
     {
-        if (jewelryBattleBackground != null && jewelryBattleBackground.GetComponent<Image>().sprite != null)
+        if (venueBackground != null && venueBackground.GetComponent<Image>().sprite != null)
         {
-            jewelryBattleBackground.SetActive(visible);
+            venueBackground.SetActive(visible);
         }
 
-        if (jewelryBattleForeground != null && jewelryBattleForeground.GetComponent<Image>().sprite != null)
+        if (venueForeground != null)
         {
-            jewelryBattleForeground.SetActive(visible);
+            venueForeground.SetActive(visible);
         }
     }
 
@@ -1631,9 +1693,15 @@ public class UIManager : MonoBehaviour
         }
 
         bossCharacterLayer.SetActive(true);
-        ApplyBossCharacterLayout(boss);
-        string key = string.IsNullOrEmpty(boss.characterArtKey) ? boss.portraitArtKey : boss.characterArtKey;
-        var sprite = string.IsNullOrEmpty(key) ? null : LoadSprite("UI/BossCharacters/" + key);
+        int shop = VenueIndex(boss.bossId);
+        var plate = StickerUI.Art(shop == 0 ? "BattlePlate" : "Venue" + shop);
+        if (!plate) plate = StickerUI.Art("BattlePlate");
+        var backdrop = venueBackground.GetComponent<Image>();
+        backdrop.sprite = plate;
+        backdrop.GetComponent<AspectRatioFitter>().aspectRatio = plate.rect.width / plate.rect.height;
+        venueForeground.GetComponent<RawImage>().texture = plate.texture;
+        var sprite = shop == 0 ? StickerUI.Art("CounterCat") : StickerUI.Art("Clerks",shop-1);
+        if (!sprite) sprite = LoadSprite("UI/BossCharacters/" + boss.characterArtKey);
         if (sprite != null)
         {
             bossCharacterImage.sprite = sprite;
@@ -1665,54 +1733,25 @@ public class UIManager : MonoBehaviour
         Canvas.ForceUpdateCanvases();
     }
 
+    static int VenueIndex(string id)
+    {
+        switch (id)
+        {
+            case "jewelry_shop": return 1;
+            case "lottery_shop": return 2;
+            case "car_shop": return 3;
+            case "yacht_shop": return 4;
+            case "rocket_company": return 5;
+            default: return 0;
+        }
+    }
+
     void ApplyBossCharacterLayout(BossData boss)
     {
         var rt = bossCharacterImage.GetComponent<RectTransform>();
-        if (boss.bossId == "milk_tea_shop")
-        {
-            var fitter = bossCharacterImage.GetComponent<AspectRatioFitter>();
-            if (fitter != null)
-            {
-                fitter.enabled = false;
-            }
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = new Vector2(46f, 164f);
-            rt.offsetMax = new Vector2(-46f, -2f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.localRotation = Quaternion.identity;
-            float scale = boss.characterScale <= 0f ? 0.78f : boss.characterScale;
-            rt.localScale = new Vector3(scale, scale, scale);
-            bossCharacterImage.preserveAspect = true;
-            return;
-        }
-
-        var defaultFitter = bossCharacterImage.GetComponent<AspectRatioFitter>();
-        if (defaultFitter != null)
-        {
-            defaultFitter.enabled = true;
-        }
-        rt.anchorMin = new Vector2(0.74f, 0.58f);
-        rt.anchorMax = new Vector2(0.74f, 0.58f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(240f, 330f);
-        rt.anchoredPosition = BossCharacterOffset(boss.bossId);
-        rt.localRotation = Quaternion.identity;
-        float defaultScale = boss.characterScale <= 0f ? 1f : boss.characterScale;
-        rt.localScale = new Vector3(defaultScale, defaultScale, defaultScale);
-    }
-
-    Vector2 BossCharacterOffset(string bossId)
-    {
-        switch (bossId)
-        {
-            case "lottery_shop":
-                return new Vector2(0f, 47f);
-            case "yacht_shop":
-                return new Vector2(0f, 64f);
-            default:
-                return Vector2.zero;
-        }
+        rt.GetComponent<AspectRatioFitter>().enabled = false;
+        rt.localScale = Vector3.one;
+        Anchor(rt,.479f,.578f,.781f,.926f);
     }
 
     Sprite LoadSprite(string resourcePath)
@@ -1748,62 +1787,106 @@ public class UIManager : MonoBehaviour
 
     void BuildBuffPanel()
     {
-        buffPanel = CreateFullPanel("BuffPanel", new Color(0.10f, 0.12f, 0.15f));
-        var title = CreateText(buffPanel.transform, "Title", "选择一个负喵 Buff", 32, TextAnchor.MiddleCenter, Color.white);
-        Anchor(title.rectTransform, 0.05f, 0.82f, 0.95f, 0.96f);
+        buffPanel = CreateFullPanel("BuffPanel", StickerUI.Paper);
+        StickerUI.Picture(buffPanel.GetComponent<Image>(),StickerUI.Art("BuffPlate"));
+        buffRoot = OfferRow(buffPanel.transform,"BuffRoot",.078f,.067f,.921f,.787f);
+    }
 
-        buffRoot = CreatePanel(buffPanel.transform, "BuffRoot", new Color(0, 0, 0, 0)).transform;
-        Anchor(buffRoot.GetComponent<RectTransform>(), 0.12f, 0.36f, 0.88f, 0.70f);
-        var layout = buffRoot.gameObject.AddComponent<HorizontalLayoutGroup>();
-        layout.spacing = 24;
-        layout.childForceExpandWidth = true;
-        layout.childForceExpandHeight = true;
+    Transform OfferRow(Transform parent,string rowName,float x,float y,float right,float top)
+    {
+        var row = CreatePanel(parent,rowName,Color.clear);
+        Anchor(row.GetComponent<RectTransform>(),x,y,right,top);
+        var layout = row.AddComponent<HorizontalLayoutGroup>();
+        layout.spacing = 2;
+        layout.childControlWidth = layout.childControlHeight = true;
+        layout.childForceExpandWidth = layout.childForceExpandHeight = true;
+        return row.transform;
     }
 
     void BuildShopPanel()
     {
-        shopPanel = CreateFullPanel("IOUShopPanel", new Color(1f, 1f, 1f, 0f));
-        shopPanel.GetComponent<Image>().raycastTarget = false;
-        CreateShopBackground(shopPanel.transform);
-
-        var title = CreateText(shopPanel.transform, "Title", "欠条商店", 34, TextAnchor.MiddleCenter, Color.white);
-        Anchor(title.rectTransform, 0.05f, 0.86f, 0.95f, 0.96f);
-        title.gameObject.SetActive(false);
-
-        shopIouText = CreateText(shopPanel.transform, "IOUText", "", 22, TextAnchor.MiddleCenter, new Color(1f, 0.86f, 0.45f));
-        Anchor(shopIouText.rectTransform, 0.05f, 0.78f, 0.95f, 0.86f);
-
-        shopSettlementText = CreateText(shopPanel.transform, "SettlementText", "", 17, TextAnchor.UpperLeft, Color.white);
-        Anchor(shopSettlementText.rectTransform, 0.08f, 0.62f, 0.34f, 0.78f);
+        shopPanel = CreateFullPanel("IOUShopPanel", Color.clear);
+        var root = shopPanel.transform;
+        CreateShopBackground(root);
+        // Non-interactive shop furnishings, leaving all product and balance data live.
+        DesignAtlas.Print(root,DesignAtlas.Cut(3,0,0,1190,292),0,647f/939,1190f/1675,1);
+        DesignAtlas.Print(root,DesignAtlas.Cut(3,1190,128,485,164),1190f/1675,647f/939,1,811f/939);
+        DesignAtlas.Print(root,DesignAtlas.Cut(3,1304,292,371,495),1304f/1675,152f/939,1,647f/939);
+        DesignAtlas.Print(root,DesignAtlas.Cut(3,0,292,202,483),0,164f/939,202f/1675,647f/939);
+        DesignAtlas.Print(root,DesignAtlas.Cut(3,0,775,1296,164),0,0,1296f/1675,164f/939);
+        var wallet = StickerUI.Layer(root,"Wallet",Color.white,.713f,.875f,.982f,.98f);
+        var border = wallet.gameObject.AddComponent<Outline>();
+        border.effectDistance = new Vector2(3,-3);
+        border.effectColor = StickerUI.Red;
+        DesignAtlas.Rays(wallet.transform,0,.5f,true,StickerUI.Red,21);
+        DesignAtlas.Print(wallet.transform,StickerUI.Symbol("IOU"),.03f,.14f,.19f,.86f);
+        shopIouText = StickerUI.Label(wallet.transform,"",32,0,1);
+        Anchor(shopIouText.rectTransform,.17f,.03f,.98f,.97f);
+        shopSettlementText = StickerUI.Label(root,"",16,0,.05f);
         shopSettlementText.gameObject.SetActive(false);
+        var items = OfferRow(root,"ItemRoot",.125f,.177f,.775f,.681f);
+        AddOffer(items,IOUShopItem.SpendCard,2,"消费卡","随机获得豪华腕表 / 超跑订购 / 彩票梭哈",StickerUI.Blue);
+        AddOffer(items,IOUShopItem.EnergyCard,11,"消费力卡","随机获得网红安利 / 购物分享群 / 奖励自己",StickerUI.Yellow);
+        AddOffer(items,IOUShopItem.ToolCard,12,"道具卡","随机获得花呗 / 分期付款 / 限量抢购 / 富二代电话",StickerUI.Yellow);
+        AddOffer(items,IOUShopItem.RemoveBasicCard,-1,"删除基础牌","优先删除奶茶自由，其次刷短视频",StickerUI.Blue);
+        var leave = CreateButton(root,"离开商店",Color.white,() => game.Shop.LeaveShop());
+        Anchor(leave.GetComponent<RectTransform>(),1296f/1675,0,1,153f/939);
+        DesignAtlas.ButtonArt(leave,DesignAtlas.Cut(3,1296,786,379,153));
+        var notice = StickerUI.Layer(root,"ShopNotice",StickerUI.Paper,.15f,.026f,.68f,.118f);
+        var logText = StickerUI.Label(notice.transform,"",22,0,1);
+        ShopLog = new LogView(logText,1);
+        upgrade=CreateButton(root,"每日改造",Color.white,OpenWorkshop);
+        Anchor(upgrade.GetComponent<RectTransform>(),.36f,.753f,.64f,.855f);
+        DesignAtlas.Command(upgrade,true,25);
+    }
 
-        var itemRoot = CreatePanel(shopPanel.transform, "ItemRoot", new Color(0, 0, 0, 0)).transform;
-        var itemRootRt = itemRoot.GetComponent<RectTransform>();
-        itemRootRt.anchorMin = new Vector2(0f, 0.45f);
-        itemRootRt.anchorMax = new Vector2(1f, 0.74f);
-        itemRootRt.offsetMin = new Vector2(155f, 0f);
-        itemRootRt.offsetMax = new Vector2(-155f, 0f);
-        var layout = itemRoot.gameObject.AddComponent<GridLayoutGroup>();
-        layout.cellSize = new Vector2(290, 110);
-        layout.spacing = new Vector2(20, 18);
-        layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-        layout.constraintCount = 2;
+    void OpenWorkshop()
+    {
+        if (workshop) return;
+        workshop=CreatePanel(shopPanel.transform,"Workshop",new Color(0.12f,.08f,.04f,.65f));
+        Anchor(workshop.GetComponent<RectTransform>(),0,0,1,1);
+        workshop.GetComponent<Image>().raycastTarget=true;
+        var sheet=StickerUI.Layer(workshop.transform,"Sheet",StickerUI.Paper,.08f,.095f,.92f,.905f);
+        var root=sheet.transform;
+        StickerUI.Label(root,"每日改造",40,.84f,.98f);
+        bool enough=game.Player.iou>=game.Shop.UpgradePrice;
+        StickerUI.Label(root,$"每天限一张，本局有效   /   {game.Shop.UpgradePrice:N0} 欠条"+(enough?"":"（欠条不足）"),21,.76f,.85f);
+        void Close(){
+            workshop.SetActive(false);
+            Destroy(workshop);
+            workshop=null;
+        }
+        var types=new[]{CardEffectType.MilkTea,CardEffectType.ShortVideo,CardEffectType.DesignerBag};
+        string[] details={"本回合下一张消费卡 ×1.5","恢复15消费力，店员伤害减半","消费力至少100时，消费翻倍"};
+        int[] icons={0,3,2};
+        for(int i=0;i<types.Length;i++){
+            var type=types[i];
+            var card=game.Shop.UpgradeCandidate(type);
+            float x=.045f+i*.31f;
+            var choice=CreateButton(root,card==null?"无可改造牌":card.cardName+" +",Color.white,()=>{
+                if(game.Shop.Upgrade(type)) Close();
+            });
+            Anchor(choice.GetComponent<RectTransform>(),x,.20f,x+.29f,.73f);
+            DesignAtlas.Command(choice,i!=1,25);
+            var title=choice.GetComponentInChildren<Text>();
+            StickerUI.Place(title.rectTransform,.04f,.20f,.96f,.40f);
+            DesignAtlas.Print(choice.transform,StickerUI.Art("StarterIcons",icons[i]),.1f,.42f,.9f,.94f);
+            var strip=StickerUI.Layer(choice.transform,"Effect",Color.white,.04f,.046f,.96f,.206f);
+            StickerUI.Label(strip.transform,details[i],17,0,1);
+            choice.interactable=card!=null && enough;
+        }
+        var back=CreateButton(root,"暂不改造",Color.white,Close);
+        Anchor(back.GetComponent<RectTransform>(),.395f,.035f,.605f,.149f);
+        DesignAtlas.Command(back,false,21);
+    }
 
-        CreateButton(itemRoot, "购买消费卡\n200,000 欠条\n随机获得：豪华腕表 / 超跑订购 / 彩票梭哈", new Color(0.92f, 0.58f, 0.38f), () => game.Shop.Buy(IOUShopItem.SpendCard));
-        CreateButton(itemRoot, "购买消费力卡\n150,000 欠条\n随机获得：网红安利 / 购物分享群 / 奖励自己", new Color(0.44f, 0.76f, 0.88f), () => game.Shop.Buy(IOUShopItem.EnergyCard));
-        CreateButton(itemRoot, "购买道具卡\n250,000 欠条\n随机获得：花呗 / 分期付款 / 限量抢购 / 富二代电话", new Color(0.93f, 0.78f, 0.42f), () => game.Shop.Buy(IOUShopItem.ToolCard));
-        CreateButton(itemRoot, "删除基础牌\n300,000 欠条\n优先删除奶茶自由，其次刷短视频", new Color(0.62f, 0.72f, 0.50f), () => game.Shop.Buy(IOUShopItem.RemoveBasicCard));
-
-        var leaveButton = CreateButton(shopPanel.transform, "离开商店", new Color(0.78f, 0.80f, 0.86f), () => game.Shop.LeaveShop());
-        var leaveRt = leaveButton.GetComponent<RectTransform>();
-        leaveRt.anchorMin = new Vector2(0f, 0.34f);
-        leaveRt.anchorMax = new Vector2(1f, 0.42f);
-        leaveRt.offsetMin = new Vector2(293f, 0f);
-        leaveRt.offsetMax = new Vector2(-293f, 0f);
-
-        var logText = CreateText(shopPanel.transform, "ShopLog", "", 17, TextAnchor.UpperLeft, Color.white);
-        Anchor(logText.rectTransform, 0.08f, 0.08f, 0.92f, 0.30f);
-        ShopLog = new LogView(logText, 8);
+    void AddOffer(Transform row, IOUShopItem item,int index,string title,string detail,Color color)
+    {
+        var button = CreateButton(row,title,Color.white,() => game.Shop.Buy(item));
+        var icon = index == 2 ? StickerUI.Art("StarterIcons",2) :
+            index == 12 ? StickerUI.Art("StarterIcons",5) :
+            index < 0 ? StickerUI.Art("Perks",3) : StickerUI.Art("Decor",4);
+        prices[item] = DesignAtlas.Product(button,icon,color,title,detail);
     }
 
     void CreateShopBackground(Transform parent)
@@ -1814,7 +1897,7 @@ public class UIManager : MonoBehaviour
         Anchor(rt, 0f, 0f, 1f, 1f);
 
         var image = background.AddComponent<Image>();
-        image.sprite = LoadSprite("UI/Shop/debt-shop");
+        image.sprite = StickerUI.Art("Store");
         image.color = Color.white;
         image.preserveAspect = true;
         image.raycastTarget = false;
@@ -1927,10 +2010,11 @@ public class UIManager : MonoBehaviour
                 break;
         }
 
-        var titleText = CreateText(eventPanel.transform, "Title", title, 34, TextAnchor.MiddleCenter, Color.white);
-        Anchor(titleText.rectTransform, 0.08f, 0.72f, 0.92f, 0.90f);
+        DesignAtlas.Sheet(eventPanel, StickerUI.Paper);
+        StickerUI.Label(eventPanel.transform,title,48,.815f,.975f);
+        DesignAtlas.Print(eventPanel.transform,StickerUI.Art("Events",eventIndex),.25f,.30f,.75f,.81f);
         var row = CreatePanel(eventPanel.transform, "Options", new Color(0, 0, 0, 0));
-        Anchor(row.GetComponent<RectTransform>(), 0.18f, 0.38f, 0.82f, 0.62f);
+        Anchor(row.GetComponent<RectTransform>(), 0.105f, 0.127f, 0.895f, 0.29f);
         var layout = row.AddComponent<HorizontalLayoutGroup>();
         layout.spacing = 24;
         layout.childForceExpandWidth = true;
@@ -1942,10 +2026,26 @@ public class UIManager : MonoBehaviour
     void BuildEndingPanel()
     {
         endingPanel = CreateFullPanel("EndingPanel", new Color(0.09f, 0.10f, 0.12f));
-        endingText = CreateText(endingPanel.transform, "EndingText", "", 30, TextAnchor.MiddleCenter, Color.white);
-        Anchor(endingText.rectTransform, 0.08f, 0.32f, 0.92f, 0.86f);
+        DesignAtlas.Sheet(endingPanel,StickerUI.Paper);
+        StickerUI.Label(endingPanel.transform,"七天账单",48,.815f,.975f);
+        endingArt = DesignAtlas.Print(endingPanel.transform,StickerUI.Art("Hero"),.05f,.35f,.415f,.815f);
+        var record=StickerUI.Layer(endingPanel.transform,"PersonalBest",StickerUI.Yellow,.055f,.25f,.40f,.34f);
+        bestText=StickerUI.Label(record.transform,"",20,0,1);
+        var receipt = StickerUI.Layer(endingPanel.transform,"Receipt",Color.white,.415f,.25f,.888f,.81f);
+        StickerUI.Paint(receipt,Color.white,true);
+        var ribbon = StickerUI.Layer(receipt.transform,"Rating",StickerUI.Yellow,.14f,.805f,.86f,1.035f);
+        StickerMotion.Attach(ribbon.transform,.13f);
+        grade = StickerUI.Label(ribbon.transform,"",39,0,1);
+        StickerMotion.Attach(endingArt.transform);
+        verdict = StickerUI.Label(receipt.transform,"",18,.666f,.805f);
+        StickerUI.Label(receipt.transform,"剩余资产",19,.58f,.68f);
+        balanceValue = StickerUI.Label(receipt.transform,"",36,.432f,.59f);
+        balanceValue.color = new Color32(197,57,12,255);
+        winsValue = StickerUI.Row(receipt.transform,"击败 Boss",.30f,.425f);
+        debtValue = StickerUI.Row(receipt.transform,"当前欠条",.165f,.29f);
+        buffsValue = StickerUI.Row(receipt.transform,"拥有 Buff",.03f,.155f);
         var row = CreatePanel(endingPanel.transform, "EndingButtonRow", new Color(0, 0, 0, 0));
-        Anchor(row.GetComponent<RectTransform>(), 0.28f, 0.14f, 0.72f, 0.26f);
+        Anchor(row.GetComponent<RectTransform>(), 0.28f, 0.072f, 0.72f, 0.196f);
         var layout = row.AddComponent<HorizontalLayoutGroup>();
         layout.spacing = 20;
         layout.childForceExpandWidth = true;
@@ -1963,9 +2063,25 @@ public class UIManager : MonoBehaviour
         rt.offsetMin = Vector2.zero;
         rt.offsetMax = Vector2.zero;
         dayEndCanvasGroup = dayEndOverlay.AddComponent<CanvasGroup>();
-        dayEndText = CreateText(dayEndOverlay.transform, "DayEndText", "", 32, TextAnchor.MiddleCenter, Color.white);
-        dayEndText.fontStyle = FontStyle.Bold;
-        Anchor(dayEndText.rectTransform, 0.14f, 0.34f, 0.86f, 0.66f);
+        dayEndOverlay.GetComponent<Image>().color = new Color32(39,31,54,137);
+        var ticket = StickerUI.Layer(dayEndOverlay.transform,"DailyReceipt",StickerUI.Paper,.26f,.28f,.74f,.72f);
+        StickerUI.Paint(ticket,StickerUI.Paper,true);
+        StickerMotion.Attach(ticket.transform);
+        var tab = StickerUI.Layer(ticket.transform,"DayTab",StickerUI.Yellow,.24f,.77f,.76f,1.1f);
+        dayHeading = StickerUI.Label(tab.transform,"",38,0,1);
+        DesignAtlas.Rays(tab.transform,0,.5f,true,StickerUI.Red,25);
+        DesignAtlas.Rays(tab.transform,1,.5f,false,StickerUI.Red,25);
+        for(int i=0;i<7;i++)
+        {
+            float x=.092f+i*.119f;
+            stamps[i]=StickerUI.Layer(ticket.transform,"Day"+(i+1),Color.white,x,.52f,x+.102f,.71f);
+            StickerMotion.Attach(stamps[i].transform,.035f*i);
+            StickerUI.Label(stamps[i].transform,(i+1).ToString(),24,0,1);
+        }
+        StickerUI.Label(ticket.transform,"未使用欠条抵扣账户",21,.37f,.50f);
+        deduction=StickerUI.Label(ticket.transform,"",38,.19f,.39f);
+        deduction.color=new Color32(197,57,12,255);
+        tomorrow=StickerUI.Label(ticket.transform,"",23,.025f,.18f);
         dayEndOverlay.SetActive(false);
     }
 
@@ -1979,7 +2095,7 @@ public class UIManager : MonoBehaviour
         ClearChildren(stepLayer);
         ClearChildren(eventNodeLayer);
 
-        BuildMapBackground();
+
         BuildShopNodes(centerPosition);
         BuildStreetDecor(centerPosition);
         BuildRoadNodes(centerPosition);
@@ -1988,97 +2104,26 @@ public class UIManager : MonoBehaviour
         playerMarker.anchoredPosition = new Vector2(MapPlayerScreenX, MapPlayerScreenY);
     }
 
-    void BuildMapBackground()
-    {
-        var background = CreatePanel(backgroundLayer, "CommercialStreetPlaceholderBackground", new Color(1f, 1f, 1f, 0f));
-        var rt = background.GetComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0f, 0f);
-        rt.anchorMax = new Vector2(0f, 0f);
-        rt.pivot = new Vector2(0f, 0f);
-        rt.sizeDelta = new Vector2(MapWorldWidth, MapWorldHeight);
-        rt.anchoredPosition = Vector2.zero;
-        background.GetComponent<Image>().raycastTarget = false;
-
-        var skyline = CreatePanel(backgroundLayer, "BackgroundLayer_ShopSkylinePlaceholder", new Color(1f, 1f, 1f, 0f));
-        var skylineRt = skyline.GetComponent<RectTransform>();
-        skylineRt.anchorMin = new Vector2(0f, 0f);
-        skylineRt.anchorMax = new Vector2(0f, 0f);
-        skylineRt.pivot = new Vector2(0f, 0f);
-        skylineRt.sizeDelta = new Vector2(MapWorldWidth, 170f);
-        skylineRt.anchoredPosition = new Vector2(0f, 175f);
-        skyline.GetComponent<Image>().raycastTarget = false;
-
-        BuildDistantMapBackground();
-    }
-
-    void BuildDistantMapBackground()
-    {
-        var sprite = LoadMapBackgroundSprite("后景");
-        if (sprite == null)
-        {
-            Debug.LogWarning("Missing map distant background: 后景");
-            return;
-        }
-
-        float aspect = sprite.rect.width / Mathf.Max(1f, sprite.rect.height);
-        const float distantHeight = 320f;
-        float tileWidth = distantHeight * aspect;
-        float startX = -MapVisualLeftPaddingTiles * MapCellWidth;
-        int count = Mathf.CeilToInt((MapWorldWidth - startX) / tileWidth) + 1;
-
-        for (int i = 0; i < count; i++)
-        {
-            var obj = new GameObject("MapDistantBackground_" + i);
-            obj.transform.SetParent(backgroundLayer, false);
-            var image = obj.AddComponent<Image>();
-            image.sprite = sprite;
-            image.color = Color.white;
-            image.preserveAspect = true;
-            image.raycastTarget = false;
-
-            var rt = obj.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(0f, 0f);
-            rt.pivot = new Vector2(0.5f, 0f);
-            rt.sizeDelta = new Vector2(tileWidth, distantHeight);
-            rt.anchoredPosition = new Vector2(startX + i * tileWidth + tileWidth * 0.5f, MapGroundY);
-        }
-    }
-
     void BuildStreetDecor(int centerPosition)
     {
-        int visibleStart = centerPosition <= MapVisualLeftPaddingTiles ? -MapVisualLeftPaddingTiles : centerPosition - 8;
-        int visibleEnd = centerPosition + 36;
-        string[] decorKeys = { "bush1", "street1", "bush2", "bush3", "street2", "bush4", "street3", "bush5", "street4", "bush6", "street5" };
-        float[] xOffsets = { -1.65f, -0.55f, 0.65f, 1.55f };
-        float[] groundOffsets = { -3f, 6f, 1f, 10f };
-
-        for (int gap = 0; gap < GameDatabase.MapShopNodes.Length - 1; gap++)
+        // Keep the starting stretch populated without adding interactive tiles.
+        int last = GameDatabase.MapShopNodes.Length;
+        for (int i = 0; i < last; i++)
         {
-            int left = GameDatabase.MapShopNodes[gap].position;
-            int right = GameDatabase.MapShopNodes[gap + 1].position;
-            float center = (left + right) * 0.5f;
-
-            for (int i = 0; i < xOffsets.Length; i++)
-            {
-                float logicalPosition = center + xOffsets[i];
-                if (logicalPosition < visibleStart - 2 || logicalPosition > visibleEnd + 2)
-                {
-                    continue;
-                }
-
-                string key = decorKeys[(gap * 3 + i) % decorKeys.Length];
-                bool isBush = key.StartsWith("bush");
-                float height = isBush ? 105f + ((gap + i) % 3) * 22f : 150f + ((gap + i) % 3) * 30f;
-                float y = MapGroundY + groundOffsets[(gap + i) % groundOffsets.Length];
-                CreateStreetDecor(key, logicalPosition * MapCellWidth, y, height);
-            }
+            int left = i == 0 ? -2 : GameDatabase.MapShopNodes[i - 1].position;
+            int right = GameDatabase.MapShopNodes[i].position;
+            if (right < centerPosition-8 || left > centerPosition+36) continue;
+            float center = (left+right)*MapCellWidth*.5f;
+            float gap = (right-left)*MapCellWidth*.5f-105f;
+            CreateStreetDecor(1,center-gap*.58f,MapGroundY-23,152);
+            CreateStreetDecor(0,center,MapGroundY-7,210);
+            CreateStreetDecor(2,center+gap*.56f,MapGroundY-11,106);
         }
     }
 
-    void CreateStreetDecor(string key, float x, float baselineY, float height)
+    void CreateStreetDecor(int key, float x, float baselineY, float height)
     {
-        var sprite = LoadMapDecorSprite(key);
+        var sprite = StickerUI.Art("Decor",key);
         if (sprite == null)
         {
             Debug.LogWarning("Missing map decor: " + key);
@@ -2120,8 +2165,11 @@ public class UIManager : MonoBehaviour
         var step = new GameObject("Step_" + position);
         step.transform.SetParent(stepLayer, false);
         var image = step.AddComponent<Image>();
-        image.sprite = LoadMapBackgroundSprite("step");
-        image.color = image.sprite == null ? new Color(1f, 0.92f, 0.74f, 0.92f) : Color.white;
+        StickerUI.Paint(image,StickerUI.Paper);
+        var shade = step.AddComponent<Shadow>();
+        shade.effectDistance = new Vector2(0,-6);
+        shade.effectColor = new Color32(187,158,130,255);
+        image.color = StickerUI.Paper;
         image.preserveAspect = true;
         image.raycastTarget = false;
 
@@ -2129,47 +2177,27 @@ public class UIManager : MonoBehaviour
         rt.anchorMin = new Vector2(0f, 0f);
         rt.anchorMax = new Vector2(0f, 0f);
         rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(82f, 82f);
+        rt.sizeDelta = new Vector2(86f, 52f);
         rt.anchoredPosition = new Vector2(PositionToX(position), MapStepY);
     }
 
     void BuildMapForeground(float leftRoadPadding)
     {
-        var sprite = LoadMapBackgroundSprite("地图-前景");
-        if (sprite == null)
+        var road = StickerUI.Art("Road");
+        float width = MapGroundY * road.rect.width / road.rect.height;
+        for (float x = -leftRoadPadding; x < MapWorldWidth; x += width)
         {
-            Debug.LogWarning("Missing map foreground: 地图-前景");
-            return;
-        }
-
-        float aspect = sprite.rect.width / Mathf.Max(1f, sprite.rect.height);
-        float tileWidth = MapForegroundHeight * aspect;
-        float startX = -leftRoadPadding;
-        float endX = MapWorldWidth;
-        int count = Mathf.CeilToInt((endX - startX) / tileWidth) + 1;
-
-        for (int i = 0; i < count; i++)
-        {
-            var obj = new GameObject("MapForeground_" + i);
-            obj.transform.SetParent(mapForegroundLayer, false);
-            var image = obj.AddComponent<Image>();
-            image.sprite = sprite;
-            image.color = Color.white;
-            image.preserveAspect = true;
-            image.raycastTarget = false;
-
-            var rt = obj.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(0f, 0f);
-            rt.pivot = new Vector2(0.5f, 0f);
-            rt.sizeDelta = new Vector2(tileWidth, MapForegroundHeight);
-            rt.anchoredPosition = new Vector2(startX + i * tileWidth + tileWidth * 0.5f, MapForegroundY);
+            var image = DesignAtlas.Print(mapForegroundLayer,road,0,0,0,0);
+            var rt = image.rectTransform;
+            rt.pivot = Vector2.zero;
+            rt.anchoredPosition = new Vector2(x,0);
+            rt.sizeDelta = new Vector2(width+1,MapGroundY);
         }
     }
 
     void BuildShopNodes(int centerPosition)
     {
-        const float shopHeight = 370f;
+        const float shopHeight = 355f;
         foreach (var node in GameDatabase.MapShopNodes)
         {
             int pos = node.position;
@@ -2179,14 +2207,17 @@ public class UIManager : MonoBehaviour
             }
 
             Color shopColor = ShopColor(node.shopName);
-            var shopSprite = LoadMapShopSprite(node.shopName);
+            int store = System.Array.IndexOf(new[] { "奶茶店","珠宝店","彩票店","豪车店","游艇店","火箭公司" },node.shopName);
+            var shopSprite = store < 0 ? LoadMapShopSprite(node.shopName) :
+                store == 0 ? StickerUI.Art("Facades",pos % 8 == 3 ? 0 : 1) :
+                store == 1 ? StickerUI.Art("Facades",2) : StickerUI.Art("Street",store);
             var shop = CreatePanel(shopLayer, "ShopNode_" + node.shopName + "_" + node.position, shopSprite == null ? shopColor : new Color(1f, 1f, 1f, 0f));
             var shopRt = shop.GetComponent<RectTransform>();
             shopRt.anchorMin = new Vector2(0f, 0f);
             shopRt.anchorMax = new Vector2(0f, 0f);
             shopRt.pivot = new Vector2(0.5f, 0f);
             shopRt.sizeDelta = new Vector2(520f, shopHeight);
-            shopRt.anchoredPosition = new Vector2(PositionToX(pos), MapGroundY);
+            shopRt.anchoredPosition = new Vector2(PositionToX(pos), MapGroundY-18);
             shop.GetComponent<Image>().raycastTarget = false;
 
             var shopImageObject = new GameObject("ShopImage");
@@ -2220,6 +2251,7 @@ public class UIManager : MonoBehaviour
             var label = CreateText(shop.transform, "ShopNameText", node.shopName, 15, TextAnchor.MiddleCenter, new Color(0.24f, 0.12f, 0.16f));
             label.fontStyle = FontStyle.Bold;
             Anchor(label.rectTransform, 0f, 0.02f, 1f, 0.16f);
+            label.gameObject.SetActive(!shopSprite);
 
             var trigger = CreatePanel(shop.transform, "TriggerArea", new Color(1f, 1f, 1f, 0f));
             var triggerRt = trigger.GetComponent<RectTransform>();
@@ -2255,8 +2287,14 @@ public class UIManager : MonoBehaviour
             rt.anchorMin = new Vector2(0f, 0f);
             rt.anchorMax = new Vector2(0f, 0f);
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(62f, 62f);
+            rt.sizeDelta = new Vector2(80f, 80f);
             rt.anchoredPosition = new Vector2(PositionToX(pos), MapNodeY);
+            if (tileType == TileType.Reward || tileType == TileType.Rest || tileType == TileType.Event)
+            {
+                int index = tileType == TileType.Reward ? 3 : tileType == TileType.Rest ? 4 : 5;
+                StickerUI.Picture(nodeImage,StickerUI.Art("Decor",index));
+                continue;
+            }
             var floating = node.AddComponent<FloatingIcon>();
             floating.phase = pos * 0.37f;
 
@@ -2313,52 +2351,6 @@ public class UIManager : MonoBehaviour
         }
 
         string resourcePath = "MapShops/" + key;
-        var sprite = Resources.Load<Sprite>(resourcePath);
-        if (sprite != null)
-        {
-            return sprite;
-        }
-
-        var texture = Resources.Load<Texture2D>(resourcePath);
-        if (texture == null)
-        {
-            return null;
-        }
-
-        return Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
-    }
-
-    Sprite LoadMapBackgroundSprite(string key)
-    {
-        if (string.IsNullOrEmpty(key))
-        {
-            return null;
-        }
-
-        string resourcePath = "MapBackgrounds/" + key;
-        var sprite = Resources.Load<Sprite>(resourcePath);
-        if (sprite != null)
-        {
-            return sprite;
-        }
-
-        var texture = Resources.Load<Texture2D>(resourcePath);
-        if (texture == null)
-        {
-            return null;
-        }
-
-        return Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
-    }
-
-    Sprite LoadMapDecorSprite(string key)
-    {
-        if (string.IsNullOrEmpty(key))
-        {
-            return null;
-        }
-
-        string resourcePath = "MapDecor/" + key;
         var sprite = Resources.Load<Sprite>(resourcePath);
         if (sprite != null)
         {
@@ -2499,8 +2491,9 @@ public class UIManager : MonoBehaviour
     {
         var obj = CreatePanel(parent, label + "Button", color);
         var button = obj.AddComponent<Button>();
+        float delay = parent == buffRoot || parent.name == "Options" ? .05f*(parent.childCount-1) : 0f;
+        StickerMotion.Attach(button.transform,delay);
         button.onClick.AddListener(onClick);
-        SpaceGUIUtility.ApplySprite(obj.GetComponent<Image>(), SpaceGUIUtility.ButtonKey(label), color);
         var text = CreateText(obj.transform, "Text", label, 18, TextAnchor.MiddleCenter, Color.white);
         text.fontStyle = FontStyle.Bold;
         var rt = text.rectTransform;
@@ -2509,6 +2502,10 @@ public class UIManager : MonoBehaviour
         rt.offsetMin = new Vector2(6, 4);
         rt.offsetMax = new Vector2(-6, -4);
         ButtonTextStyle.Apply(button);
+        if (parent.name == "Options" || parent.name == "EndingButtonRow")
+            DesignAtlas.Command(button,parent.childCount == 1);
+        if (parent.name == "SpendPowerInsufficientPopup" || parent.name == "FailurePanel")
+            DesignAtlas.Command(button,true,22);
         return button;
     }
 
@@ -2581,7 +2578,10 @@ public class UIManager : MonoBehaviour
     {
         for (int i = root.childCount - 1; i >= 0; i--)
         {
-            Destroy(root.GetChild(i).gameObject);
+            var old = root.GetChild(i);
+            old.gameObject.SetActive(false);
+            old.SetParent(null,false);
+            Destroy(old.gameObject);
         }
     }
 }

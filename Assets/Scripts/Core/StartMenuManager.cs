@@ -11,7 +11,7 @@ public class StartMenuManager : MonoBehaviour
     GameObject homePanel;
     GameObject collectionPanel;
     Transform endingCardsRoot;
-    Text pageText;
+    Text pageText, collectionCount;
     int pageIndex;
     List<EndingData> endings;
 
@@ -64,42 +64,22 @@ public class StartMenuManager : MonoBehaviour
     {
         homePanel = CreateFullPanel("HomePanel", Color.black);
         var homeImage = homePanel.GetComponent<Image>();
-        homeImage.sprite = LoadSprite("UI/Start/homepage");
-        homeImage.color = Color.white;
-        homeImage.preserveAspect = true;
+        homeImage.color = StickerUI.Paper;
+        homeImage.sprite = null;
         homeImage.raycastTarget = false;
-        var homeFitter = homePanel.AddComponent<AspectRatioFitter>();
-        homeFitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-        if (homeImage.sprite != null)
-        {
-            homeFitter.aspectRatio = (float)homeImage.sprite.rect.width / homeImage.sprite.rect.height;
-        }
-
-        var titleImageObject = CreatePanel(homePanel.transform, "SubtitleTitleImage", Color.white);
-        var titleImage = titleImageObject.GetComponent<Image>();
-        titleImage.sprite = LoadSprite("UI/Start/subtitle");
-        titleImage.preserveAspect = true;
-        titleImage.raycastTarget = false;
-        var titleRt = titleImageObject.GetComponent<RectTransform>();
-        titleRt.anchorMin = new Vector2(0f, 0.5f);
-        titleRt.anchorMax = new Vector2(0f, 0.5f);
-        titleRt.pivot = new Vector2(0f, 0.5f);
-        titleRt.sizeDelta = new Vector2(500f, 500f);
-        titleRt.anchoredPosition = new Vector2(82f, 84f);
-
-        var buttons = CreatePanel(homePanel.transform, "Buttons", new Color(0, 0, 0, 0));
-        var buttonsRt = buttons.GetComponent<RectTransform>();
-        buttonsRt.anchorMin = new Vector2(0f, 0.5f);
-        buttonsRt.anchorMax = new Vector2(0f, 0.5f);
-        buttonsRt.pivot = new Vector2(0f, 0.5f);
-        buttonsRt.sizeDelta = new Vector2(500f, 76f);
-        buttonsRt.anchoredPosition = new Vector2(138f, -164f);
-        var layout = buttons.AddComponent<HorizontalLayoutGroup>();
-        layout.spacing = 90;
-        layout.childForceExpandWidth = true;
-        layout.childForceExpandHeight = true;
-        CreateButton(buttons.transform, "新游戏", new Color(0.42f, 0.72f, 0.48f), LoadStoryScene);
-        CreateButton(buttons.transform, "收集结局", new Color(0.58f, 0.66f, 0.82f), ShowCollection);
+        DesignAtlas.Print(homePanel.transform,DesignAtlas.Cut(1,650,538,1022,403),650f/1672,0,1,403f/941);
+        var fit = homePanel.AddComponent<AspectRatioFitter>();
+        fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+        fit.aspectRatio = 1672f / 941f;
+        var play = CreateButton(homePanel.transform, "新游戏", Color.white, LoadStoryScene);
+        var endings = CreateButton(homePanel.transform, "收集结局", Color.white, ShowCollection);
+        // The logo and storefront are separate from the two interactive labels.
+        DesignAtlas.Print(homePanel.transform,DesignAtlas.Cut(1,0,0,1672,538),0,403f/941,1,1).transform.SetAsFirstSibling();
+        StickerUI.Place(play.GetComponent<RectTransform>(),95f/1672,217f/941,650f/1672,403f/941);
+        StickerUI.Place(endings.GetComponent<RectTransform>(),95f/1672,49f/941,650f/1672,217f/941);
+        RunGuide.MusicButton(homePanel.transform,.905f,.925f);
+        DesignAtlas.ButtonArt(play,DesignAtlas.Cut(1,95,538,555,186));
+        DesignAtlas.ButtonArt(endings,DesignAtlas.Cut(1,95,724,555,168));
     }
 
     void LoadStoryScene()
@@ -132,19 +112,24 @@ public class StartMenuManager : MonoBehaviour
     void BuildCollection()
     {
         collectionPanel = CreateFullPanel("CollectionPanel", new Color(0.10f, 0.11f, 0.14f));
-        var title = CreateText(collectionPanel.transform, "Title", "收集结局", 36, TextAnchor.MiddleCenter, Color.white);
-        Anchor(title.rectTransform, 0.08f, 0.86f, 0.92f, 0.96f);
+        DesignAtlas.Sheet(collectionPanel,StickerUI.Paper);
+        var title = StickerUI.Label(collectionPanel.transform,"收集结局",48,.815f,.975f);
+        Anchor(title.rectTransform,.30f,.835f,.70f,.975f);
+        var counter=StickerUI.Layer(collectionPanel.transform,"Collected",StickerUI.Yellow,.30f,.175f,.46f,.245f);
+        collectionCount=StickerUI.Label(counter.transform,"",20,0,1);
 
         endingCardsRoot = CreatePanel(collectionPanel.transform, "EndingCards", new Color(0, 0, 0, 0)).transform;
         Anchor(endingCardsRoot.GetComponent<RectTransform>(), 0.08f, 0.28f, 0.92f, 0.82f);
         var grid = endingCardsRoot.gameObject.AddComponent<GridLayoutGroup>();
-        grid.cellSize = new Vector2(260, 170);
+        grid.cellSize = new Vector2(246, 335);
         grid.spacing = new Vector2(22, 22);
         grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-        grid.constraintCount = 2;
+        grid.constraintCount = 4;
+        grid.childAlignment = TextAnchor.MiddleCenter;
 
         pageText = CreateText(collectionPanel.transform, "PageText", "", 18, TextAnchor.MiddleCenter, Color.white);
-        Anchor(pageText.rectTransform, 0.42f, 0.18f, 0.58f, 0.24f);
+        DesignAtlas.Type(pageText,22);
+        Anchor(pageText.rectTransform,.52f,.175f,.70f,.245f);
 
         var nav = CreatePanel(collectionPanel.transform, "Nav", new Color(0, 0, 0, 0));
         Anchor(nav.GetComponent<RectTransform>(), 0.22f, 0.08f, 0.78f, 0.17f);
@@ -181,21 +166,27 @@ public class StartMenuManager : MonoBehaviour
     void RefreshCollection()
     {
         ClearChildren(endingCardsRoot);
+        int collected=endings.FindAll(item=>EndingCollectionManager.IsUnlocked(item.endingId)).Count;
+        collectionCount.text=$"已收集 {collected} / {endings.Count}";
         int start = pageIndex * 4;
         int end = Mathf.Min(start + 4, endings.Count);
         for (int i = start; i < end; i++)
         {
             var data = endings[i];
             bool unlocked = EndingCollectionManager.IsUnlocked(data.endingId);
-            var card = CreatePanel(endingCardsRoot, data.endingId, unlocked ? new Color(0.22f, 0.30f, 0.24f) : new Color(0.22f, 0.22f, 0.25f));
-            string text = unlocked
-                ? $"{data.endingName}\n\n{data.endingDescription}\n\n已收集"
-                : "？？？\n\n未解锁\n\n提示：继续游玩以解锁";
-            var label = CreateText(card.transform, "Label", text, 17, TextAnchor.MiddleCenter, Color.white);
-            label.rectTransform.anchorMin = Vector2.zero;
-            label.rectTransform.anchorMax = Vector2.one;
-            label.rectTransform.offsetMin = new Vector2(10, 10);
-            label.rectTransform.offsetMax = new Vector2(-10, -10);
+            var card = CreatePanel(endingCardsRoot, data.endingId, Color.white);
+            StickerUI.Paint(card.GetComponent<Image>(),Color.white,true);
+            var face=StickerUI.Layer(card.transform,"Cover",unlocked ? StickerUI.Yellow : new Color32(199,231,255,255),.03f,.43f,.97f,.978f);
+            DesignAtlas.Print(face.transform,unlocked ? StickerUI.Ending(data.endingId) : StickerUI.Art("Decor",5),.10f,.025f,.90f,.95f);
+            var serial=StickerUI.Layer(face.transform,"Number",Color.white,.035f,.735f,.265f,.965f);
+            StickerUI.Label(serial.transform,(i+1).ToString("00"),17,0,1);
+            StickerUI.Label(card.transform,unlocked ? data.endingName : "？？？",26,.31f,.43f);
+            StickerMotion.Attach(card.transform,.055f*(i-start));
+            var detail=StickerUI.Label(card.transform,unlocked ? data.endingDescription.Replace("，","，\n") : "继续游玩以解锁",18,.135f,.31f);
+            detail.horizontalOverflow=HorizontalWrapMode.Wrap;
+            StickerUI.Place(detail.rectTransform,.06f,.135f,.94f,.31f);
+            var seal=StickerUI.Layer(card.transform,"Seal",unlocked ? StickerUI.Yellow : StickerUI.Blue,.26f,.018f,.74f,.135f);
+            StickerUI.Label(seal.transform,unlocked ? "已收集" : "未解锁",17,0,1);
         }
 
         int totalPages = Mathf.CeilToInt(endings.Count / 4f);
@@ -271,8 +262,8 @@ public class StartMenuManager : MonoBehaviour
     {
         var obj = CreatePanel(parent, label + "Button", color);
         var button = obj.AddComponent<Button>();
+        StickerMotion.Attach(button.transform);
         button.onClick.AddListener(onClick);
-        SpaceGUIUtility.ApplySprite(obj.GetComponent<Image>(), SpaceGUIUtility.ButtonKey(label), color);
         var text = CreateText(obj.transform, "Text", label, 20, TextAnchor.MiddleCenter, Color.white);
         text.fontStyle = FontStyle.Bold;
         text.rectTransform.anchorMin = Vector2.zero;
@@ -280,6 +271,7 @@ public class StartMenuManager : MonoBehaviour
         text.rectTransform.offsetMin = new Vector2(8, 4);
         text.rectTransform.offsetMax = new Vector2(-8, -4);
         ButtonTextStyle.Apply(button);
+        if (parent.name == "Nav") DesignAtlas.Command(button,label == "返回主页");
         return button;
     }
 

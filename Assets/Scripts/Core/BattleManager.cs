@@ -12,6 +12,25 @@ public class BattleManager : MonoBehaviour
     bool bossDamageHalf;
     bool creditCardDoublesFirstSpend;
     bool firstSpendCardDoubled;
+    bool planted, teaBoost;
+    public bool Redrawn { get; private set; }
+
+    public void Redraw()
+    {
+        if (inputLocked || Redrawn || Runtime.currentRound<1 || Runtime.hand.Count==0) return;
+        Redrawn=true;
+        // Draw first so a small deck only recycles the originals when necessary.
+        var old=Runtime.hand.ToArray();
+        Runtime.hand.Clear();
+        int added=DrawCards(old.Length);
+        foreach (var card in old) Runtime.deck.MovePlayedCard(card);
+        if (added<old.Length) DrawCards(old.Length-added);
+        selectedCard=null;
+        selectedHandIndex=-1;
+        CardTooltip.Hide();
+        StickerMotion.Play(StickerMotion.Cue.Card);
+        game.UI.RefreshBattle(Runtime,null);
+    }
     bool installmentActive;
     bool inputLocked;
 
@@ -31,6 +50,7 @@ public class BattleManager : MonoBehaviour
 
         inputLocked = false;
         Runtime.Reset(boss, game.Player.deck, isElite);
+        Redrawn=false;
         selectedCard = null;
         selectedHandIndex = -1;
         game.UI.ShowBattle();
@@ -230,6 +250,7 @@ public class BattleManager : MonoBehaviour
         }
 
         Runtime.slots[slotIndex] = card;
+        StickerMotion.Play(StickerMotion.Cue.Card);
         Debug.Log($"PlaceCard success: {card.cardName} -> {SlotName(slotIndex)}");
         game.UI.BattleLog.Add($"{card.cardName} 放入 {SlotName(slotIndex)}。");
         selectedCard = null;
@@ -320,6 +341,9 @@ public class BattleManager : MonoBehaviour
         {
             parts.Add("×1.5");
         }
+        if (planted) parts.Add("×1.3");
+        if (teaBoost) parts.Add("×1.5");
+        if (BagBonus(card)) parts.Add("×2");
         if (currentRoundSpendMultiplier > 1.01f)
         {
             parts.Add("×" + currentRoundSpendMultiplier.ToString("0.#"));
@@ -347,6 +371,8 @@ public class BattleManager : MonoBehaviour
         bossDamageHalf = false;
         creditCardDoublesFirstSpend = false;
         firstSpendCardDoubled = false;
+        teaBoost=false;
+        planted = false;
         installmentActive = false;
 
         Debug.Log($"ResolvePlayerTurn: action1={CardName(Runtime.slots[0])} action2={CardName(Runtime.slots[1])} action3={CardName(Runtime.slots[2])} tool={CardName(Runtime.slots[3])}");
@@ -423,10 +449,10 @@ public class BattleManager : MonoBehaviour
             yield break;
         }
 
+        yield return new WaitForSeconds(0.3f);
         inputLocked = false;
         game.UI.SetBattleInputInteractable(true);
         Debug.Log("Next player turn started");
-        yield return new WaitForSeconds(0.3f);
         DrawNewRound();
     }
 
@@ -481,6 +507,9 @@ public class BattleManager : MonoBehaviour
         return 0;
     }
 
+    bool BagBonus(CardData card) => card.upgraded && card.effectType==CardEffectType.DesignerBag
+        && game.Player.currentSpendPower>=100;
+
     long ResolveSpendCard(CardData card)
     {
         long amount = card.baseAmount;
@@ -504,6 +533,14 @@ public class BattleManager : MonoBehaviour
             firstSpendCardDoubled = true;
         }
         if (installmentActive) multiplier *= 1.5f;
+        if (planted)
+        {
+            multiplier *= 1.3f;
+            planted = false;
+        }
+        if (teaBoost) multiplier *= 1.5f;
+        teaBoost = card.upgraded && card.effectType==CardEffectType.MilkTea;
+        if (BagBonus(card)) multiplier *= 2;
         multiplier *= currentRoundSpendMultiplier;
 
         long finalAmount = (long)System.Math.Round(amount * multiplier);
@@ -518,11 +555,13 @@ public class BattleManager : MonoBehaviour
         {
             case CardEffectType.ShortVideo:
                 game.Player.AddSpendPower(15);
+                if (card.upgraded) bossDamageHalf=true;
                 game.UI.BattleLog.Add("刷短视频：消费力 +15。");
                 break;
             case CardEffectType.Planting:
                 game.Player.AddSpendPower(20);
-                game.UI.BattleLog.Add("狠狠种草：消费力 +20。");
+                planted = true;
+                game.UI.BattleLog.Add("狠狠种草：消费力 +20，下一张消费卡 +30%。");
                 break;
             case CardEffectType.InfluencerRecommend:
                 game.Player.AddSpendPower(10);
@@ -588,9 +627,16 @@ public class BattleManager : MonoBehaviour
         {
             return "";
         }
-        return IsBigMoveTurn()
-            ? $"大招：{Runtime.boss.bigMoveName}（{Runtime.boss.bigMoveDescription}）"
-            : $"小招：{Runtime.boss.smallMoveName}（{Runtime.boss.smallMoveDescription}）";
+        bool big=IsBigMoveTurn();
+        var boss=Runtime.boss;
+        string description=big?boss.bigMoveDescription:boss.smallMoveDescription;
+        bool guard=System.Array.Exists(Runtime.slots,c=>c!=null && (c.effectType==CardEffectType.ShoppingGroup ||
+            (c.upgraded && c.effectType==CardEffectType.ShortVideo)));
+        if (guard){
+            int damage=big?boss.bigMoveDamage:boss.smallMoveDamage;
+            description=description.Replace("-"+damage,"-"+(damage/2)+"（减半）");
+        }
+        return (big?"大招 · "+boss.bigMoveName:"小招 · "+boss.smallMoveName)+"\n"+description;
     }
 
     bool IsBigMoveTurn()

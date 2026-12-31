@@ -47,7 +47,7 @@ public class CardView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
         image.color = string.IsNullOrEmpty(card.artKey) ? card.color : new Color(0.09f, 0.10f, 0.12f);
         image.raycastTarget = true;
 
-        BuildFace(card);
+        StickerUI.Card(image,card);
     }
 
     public void ConfigureDrag(CardViewSource source, int sourceIndex, System.Func<CardView, Vector2, Vector2> positionResolver, System.Func<CardView, PointerEventData, bool> onDrop, System.Action onRelayout = null)
@@ -153,6 +153,7 @@ public class CardView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
         if (accepted)
         {
             CleanupAcceptedDragDestroy();
+            gameObject.SetActive(false);
             Destroy(gameObject);
             return;
         }
@@ -182,34 +183,6 @@ public class CardView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
         {
             CleanupDragState();
         }
-    }
-
-    void BuildFace(CardData card)
-    {
-        var artSprite = CardArtUtility.GetCardSprite(card);
-        if (artSprite != null)
-        {
-            var artObject = new GameObject("CardArtImage");
-            artObject.transform.SetParent(transform, false);
-            var artImage = artObject.AddComponent<Image>();
-            artImage.sprite = artSprite;
-            artImage.preserveAspect = true;
-            artImage.raycastTarget = false;
-            var artRt = artObject.GetComponent<RectTransform>();
-            artRt.anchorMin = Vector2.zero;
-            artRt.anchorMax = Vector2.one;
-            artRt.offsetMin = Vector2.zero;
-            artRt.offsetMax = Vector2.zero;
-            return;
-        }
-
-        var label = UIManager.CreateText(transform, "FallbackName", card.cardName, 16, TextAnchor.MiddleCenter, Color.black);
-        label.fontStyle = FontStyle.Bold;
-        var rt = label.GetComponent<RectTransform>();
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = new Vector2(8, 8);
-        rt.offsetMax = new Vector2(-8, -8);
     }
 
     void RestoreOriginalTransform()

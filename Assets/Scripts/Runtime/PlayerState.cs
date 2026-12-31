@@ -5,6 +5,7 @@ public class PlayerState
     public const long StartingBalance = 100000000;
     public const int MaxSpendPower = 150;
     public int day;
+    public int upgradeDay;
     public long balance;
     public long totalSpent;
     public long dailySpent;
@@ -22,6 +23,7 @@ public class PlayerState
     public void Reset()
     {
         day = 1;
+        upgradeDay = 0;
         balance = StartingBalance;
         totalSpent = 0;
         dailySpent = 0;
@@ -68,12 +70,8 @@ public class PlayerState
 
     public CardData RemoveBasicCard()
     {
-        var card = deck.Find(item => item.cardId == "milk_tea");
-        if (card == null)
-        {
-            card = deck.Find(item => item.cardId == "short_video");
-        }
-
+        var card = deck.Find(item => !item.upgraded && item.cardId == "milk_tea")
+            ?? deck.Find(item => !item.upgraded && item.cardId == "short_video");
         if (card != null)
         {
             deck.Remove(card);

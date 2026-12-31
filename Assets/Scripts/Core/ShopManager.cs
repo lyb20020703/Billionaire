@@ -29,7 +29,7 @@ public class ShopManager : MonoBehaviour
         game.UI.ShowIOUShop();
         game.UI.ShopLog.Clear();
         game.UI.SetIOUShopSettlement(settlementSummary);
-        game.UI.ShopLog.Add(grantBuff ? "战斗胜利，进入欠条商店。离开后进入 Buff 三选一。" : "进入欠条商店。离开后直接返回地图。");
+        game.UI.ShopLog.Add(grantBuff ? "离店后选择加成" : "未用欠条将在日结时抵扣账户");
         game.UI.RefreshIOUShop();
     }
 
@@ -52,6 +52,37 @@ public class ShopManager : MonoBehaviour
         }
 
         game.UI.RefreshIOUShop();
+    }
+
+    public long UpgradePrice => FinalPrice(100000);
+
+    public CardData UpgradeCandidate(CardEffectType type)
+    {
+        return game.Player.deck.Find(c => c.effectType==type && !c.upgraded && !c.isTemporary);
+    }
+
+    public bool Upgrade(CardEffectType type)
+    {
+        var player=game.Player;
+        var card=UpgradeCandidate(type);
+        if (player.upgradeDay==player.day || card==null) return false;
+        string description;
+        switch(type)
+        {
+            case CardEffectType.MilkTea: description="消费 30,000，本回合下一张消费卡 ×1.5（不叠加）"; break;
+            case CardEffectType.ShortVideo: description="恢复 15 消费力，本回合店员伤害减半（不叠加）"; break;
+            case CardEffectType.DesignerBag: description="消费 120,000，出牌时消费力至少 100 则翻倍"; break;
+            default: return false;
+        }
+        if (!player.SpendIOU(UpgradePrice)) return false;
+        player.upgradeDay=player.day;
+        card.upgraded=true;
+        card.cardName+="+";
+        card.description=description;
+        StickerMotion.Play(StickerMotion.Cue.Reward);
+        game.UI.ShopLog.Add(card.cardName+" 已加入本局牌组");
+        game.UI.RefreshIOUShop();
+        return true;
     }
 
     public void LeaveShop()
@@ -86,6 +117,7 @@ public class ShopManager : MonoBehaviour
         }
 
         game.Player.AddCardToDeck(card);
+        StickerMotion.Play(StickerMotion.Cue.Coin);
         game.UI.ShopLog.Add($"{itemName}成功：获得 {card.cardName}，已加入永久牌组。花费 {GameManager.Money(finalPrice)} 欠条。");
     }
 
@@ -106,11 +138,24 @@ public class ShopManager : MonoBehaviour
             return;
         }
 
+        StickerMotion.Play(StickerMotion.Cue.Card);
         game.UI.ShopLog.Add($"删除基础牌成功：移除 {removed.cardName}。花费 {GameManager.Money(finalPrice)} 欠条。");
     }
 
     long FinalPrice(long basePrice)
     {
         return game.Player.HasBuff(BuffType.CreditSociety) ? (long)System.Math.Round(basePrice * 0.8f) : basePrice;
+    }
+
+    public long DisplayPrice(IOUShopItem item)
+    {
+        switch (item)
+        {
+            case IOUShopItem.SpendCard: return FinalPrice(SpendCardPrice);
+            case IOUShopItem.EnergyCard: return FinalPrice(EnergyCardPrice);
+            case IOUShopItem.ToolCard: return FinalPrice(ToolCardPrice);
+            case IOUShopItem.RemoveBasicCard: return FinalPrice(RemoveBasicCardPrice);
+            default: throw new System.ArgumentOutOfRangeException(nameof(item));
+        }
     }
 }

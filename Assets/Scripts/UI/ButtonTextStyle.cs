@@ -81,13 +81,14 @@ public static class ButtonTextStyle
             return;
         }
 
+        if (text.font == DesignAtlas.Display) return;
         if (LegacyFont != null)
         {
             text.font = LegacyFont;
         }
 
         text.color = TextColor;
-        text.fontSize = Mathf.Max(text.fontSize, MinimumFontSize);
+        text.fontSize = Mathf.Max(text.fontSize, MinimumFontSize); // Default button captions only.
     }
 
     public static void Apply(TMP_Text text)

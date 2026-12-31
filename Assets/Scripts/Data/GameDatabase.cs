@@ -45,12 +45,12 @@ public static class GameDatabase
             Card("blind_box", "盲盒十连", CardType.SpendCard, "造成 60,000 消费值，50% 概率额外造成 30,000。", 60000, CardRarity.Common, new Color(0.95f, 0.51f, 0.71f), false, CardEffectType.BlindBox, "消费-盲盒十连", 2),
             Card("designer_bag", "名牌包", CardType.SpendCard, "造成 120,000 消费值。", 120000, CardRarity.Rare, new Color(0.63f, 0.49f, 0.95f), false, CardEffectType.DesignerBag, "消费-咪牌包", 3),
             Card("short_video", "刷短视频", CardType.EnergyCard, "+15 消费力", 15, CardRarity.Common, new Color(0.39f, 0.78f, 0.82f), false, CardEffectType.ShortVideo, "防御-刷短视频", 2),
-            Card("planting", "狠狠种草", CardType.EnergyCard, "+20 消费力", 20, CardRarity.Common, new Color(0.35f, 0.77f, 0.43f), false, CardEffectType.Planting, "防御-狠狠种草", 3),
+            Card("planting", "狠狠种草", CardType.EnergyCard, "恢复20消费力，本回合下一张消费卡 +30%（不叠加）", 20, CardRarity.Common, new Color(0.35f, 0.77f, 0.43f), false, CardEffectType.Planting, "防御-狠狠种草", 3),
             Card("credit_card", "信用卡", CardType.ToolCard, "第一张行动槽消费卡效果 x2", 0, CardRarity.Rare, new Color(0.95f, 0.86f, 0.35f), false, CardEffectType.CreditCard, "道具-信用卡", 5),
             Card("luxury_watch", "豪华腕表", CardType.SpendCard, "造成 200,000 消费值。", 200000, CardRarity.Rare, new Color(0.78f, 0.68f, 0.45f), false, CardEffectType.LuxuryWatch, "消费-豪华腕表", 4),
             Card("super_car", "超跑订购", CardType.SpendCard, "造成 500,000 消费值。", 500000, CardRarity.Epic, new Color(0.93f, 0.26f, 0.23f), false, CardEffectType.SuperCar, "消费-超跑预定", 5),
             Card("lottery_all_in", "彩票梭哈", CardType.SpendCard, "随机造成 0 到 800,000 消费值。", 800000, CardRarity.Epic, new Color(0.48f, 0.88f, 0.39f), true, CardEffectType.LotteryAllIn, "消费-彩票梭哈", 5),
-            Card("influencer", "网红安利", CardType.EnergyCard, "+10 消费力，本回合总消费 +20%", 10, CardRarity.Rare, new Color(0.33f, 0.72f, 0.94f), false, CardEffectType.InfluencerRecommend, "防御-网红安利", 4),
+            Card("influencer", "网红安利", CardType.EnergyCard, "+10 消费力，本回合后续消费 +20%", 10, CardRarity.Rare, new Color(0.33f, 0.72f, 0.94f), false, CardEffectType.InfluencerRecommend, "防御-网红安利", 4),
             Card("shopping_group", "购物分享群", CardType.EnergyCard, "本回合 Boss 造成的消费力伤害减半", 0, CardRarity.Rare, new Color(0.42f, 0.78f, 0.61f), false, CardEffectType.ShoppingGroup, "", 5),
             Card("treat_yourself", "奖励自己", CardType.EnergyCard, "+30 消费力，下回合消费 -10%", 30, CardRarity.Rare, new Color(0.68f, 0.54f, 0.93f), false, CardEffectType.TreatYourself, "", 4),
             Card("huabei", "花呗", CardType.ToolCard, "立即造成 150,000 消费值，并获得 150,000 欠条", 150000, CardRarity.Rare, new Color(0.56f, 0.75f, 0.98f), false, CardEffectType.Huabei, "", 5),
@@ -102,7 +102,7 @@ public static class GameDatabase
             Buff("night_scroll", "熬夜刷手机", BuffType.NightScroll, "每场战斗开始 +20 消费力", new Color(0.45f, 0.55f, 0.95f)),
             Buff("online_shopper", "网购达人", BuffType.OnlineShopper, "每回合额外抽 1 张牌", new Color(0.35f, 0.76f, 0.86f)),
             Buff("time_master", "时间管理大师", BuffType.TimeMaster, "每日骰子 +1", new Color(0.48f, 0.82f, 0.45f)),
-            Buff("credit_society", "信用社会", BuffType.CreditSociety, "欠条转化率从 50% 提高到 75%", new Color(0.92f, 0.77f, 0.32f)),
+            Buff("credit_society", "信用社会", BuffType.CreditSociety, "欠条商店全部商品打八折", new Color(0.92f, 0.77f, 0.32f)),
             Buff("gambler", "赌狗", BuffType.Gambler, "彩票类消费卡消费金额 +100%", new Color(0.75f, 0.48f, 0.88f))
         };
     }

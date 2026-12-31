@@ -54,6 +54,7 @@ public class CardData
     public string artKey;
     public bool isLotteryCard;
     public CardEffectType effectType;
+    public bool upgraded;
     public bool isTemporary;
     public bool exhaustOnPlay;
 

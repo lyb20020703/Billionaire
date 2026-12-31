@@ -18,10 +18,16 @@ public class GlossyProgressBar : MonoBehaviour
     public void Configure(Color backgroundTop, Color backgroundBottom, Color fillStart, Color fillEnd, Color borderColor)
     {
         BuildIfNeeded();
-        backgroundImage.sprite = CreateBackgroundSprite(backgroundTop, backgroundBottom);
-        fillImage.sprite = CreateFillSprite(fillStart, fillEnd);
-        highlightImage.sprite = CreateHighlightSprite();
-        borderImage.sprite = CreateBorderSprite(borderColor);
+        bool spend = fillStart.r > fillStart.b;
+        StickerUI.Paint(backgroundImage,Color.white);
+        StickerUI.Paint(fillImage,spend ? StickerUI.Red : new Color32(167,224,255,255));
+        highlightImage.enabled = borderImage.enabled = false;
+        if (spend)
+        {
+            var edge = backgroundImage.gameObject.AddComponent<Outline>();
+            edge.effectColor = StickerUI.Red;
+            edge.effectDistance = new Vector2(3,-3);
+        }
         SetRaycastTargets(false);
     }
 
