@@ -1433,15 +1433,8 @@ public class UIManager : MonoBehaviour
         spendPowerBar.valueText = spendPowerBattleText;
         Anchor(spendPowerBattleText.rectTransform, 0.305f, 0.65f, 0.961f, 0.92f);
 
-        spendPowerStateText = CreateTMPText(root.transform, "SpendPowerStateText", "", 13, TextAlignmentOptions.Center, new Color32(95, 211, 122, 255));
-        spendPowerStateText.gameObject.SetActive(false);
-        spendPowerStateText.fontStyle = FontStyles.Bold;
-        spendPowerStateText.raycastTarget = false;
-        var stateRt = spendPowerStateText.rectTransform;
-        stateRt.anchorMin = new Vector2(0.38f, 0.49f);
-        stateRt.anchorMax = new Vector2(0.91f, 0.59f);
-        stateRt.offsetMin = Vector2.zero;
-        stateRt.offsetMax = Vector2.zero;
+        // The old TMP status label was permanently hidden on the sticker HUD.
+        spendPowerStateText = null;
 
         playerBattleIouText = CreateText(root.transform, "PlayerBattleIOUText", "", 15, TextAnchor.MiddleLeft, Color.white);
         DesignAtlas.Type(playerBattleIouText,20);
