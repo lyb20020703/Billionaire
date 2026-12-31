@@ -84,6 +84,8 @@ public class MapManager : MonoBehaviour
         }
 
         game.Player.lastTriggeredPosition = game.Player.mapPosition;
+        if (GetCurrentTileType()!=TileType.Shop && GetCurrentTileType()!=TileType.EliteShop)
+            game.Player.stopsSinceBattle++;
         switch (GetCurrentTileType())
         {
             case TileType.Shop:

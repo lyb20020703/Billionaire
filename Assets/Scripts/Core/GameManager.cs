@@ -92,6 +92,14 @@ public class GameManager : MonoBehaviour
             return;
         }
 
+        // A longer shopping break builds a larger order without adding extra attacks.
+        if (Player.stopsSinceBattle >= 4)
+        {
+            boss.hpTarget *= 2;
+            boss.storeSpendMultiplier *= 2;
+            boss.rewardIOU *= 2;
+        }
+        Player.stopsSinceBattle = 0;
         Battle.StartBattle(boss, isElite);
     }
 
@@ -137,7 +145,7 @@ public class GameManager : MonoBehaviour
         UI.ShowBuffChoice(GetRandomBuffChoices());
     }
 
-    public void AddBuff(BuffData buff)
+    public void AddBuff(BuffData buff, bool returnToMap = true)
     {
         if (!Player.HasBuff(buff.buffType))
         {
@@ -149,7 +157,7 @@ public class GameManager : MonoBehaviour
             UI.MapLog.Add($"已拥有 Buff：{buff.buffName}，重复选择无额外效果。");
         }
 
-        ReturnToMap();
+        if (returnToMap) ReturnToMap();
     }
 
     public List<BuffData> GetRandomBuffChoices()

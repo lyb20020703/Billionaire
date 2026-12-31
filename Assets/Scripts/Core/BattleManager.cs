@@ -25,6 +25,7 @@ public class BattleManager : MonoBehaviour
         int added=DrawCards(old.Length);
         foreach (var card in old) Runtime.deck.MovePlayedCard(card);
         if (added<old.Length) DrawCards(old.Length-added);
+        RecoverDeadHand();
         selectedCard=null;
         selectedHandIndex=-1;
         CardTooltip.Hide();
@@ -86,6 +87,7 @@ public class BattleManager : MonoBehaviour
         int drawCount = game.Player.HasBuff(BuffType.OnlineShopper) ? 3 : 2;
         Debug.Log($"StartPlayerTurn: round={Runtime.currentRound}, hand={Runtime.hand.Count}, draw={Runtime.deck.DrawCount}, discard={Runtime.deck.DiscardCount}");
         int added = DrawCards(drawCount);
+        RecoverDeadHand();
 
         Debug.Log($"After DrawCards: hand={Runtime.hand.Count}, draw={Runtime.deck.DrawCount}, discard={Runtime.deck.DiscardCount}");
         Debug.Log($"Next player turn started: round {Runtime.currentRound}, drew {added}, hand {Runtime.hand.Count}");
@@ -100,6 +102,27 @@ public class BattleManager : MonoBehaviour
         }
         game.UI.BattleLog.Add($"第 {Runtime.currentRound} 回合，抽牌 {added} 张。Boss 下一步：{GetBossIntentText()}");
         game.UI.RefreshBattle(Runtime, selectedCard);
+    }
+
+    // Keep curses in hand unless the turn has no legal play at all.
+    void RecoverDeadHand()
+    {
+        if (Runtime.hand.Exists(c=>c.cardType!=CardType.CurseCard) ||
+            System.Array.Exists(Runtime.slots,c=>c!=null)) return;
+        var skipped=new System.Collections.Generic.List<CardData>();
+        int remaining=Runtime.deck.DrawCount+Runtime.deck.DiscardCount;
+        while(remaining-->0)
+        {
+            var next=Runtime.deck.Draw();
+            if(next.cardType==CardType.CurseCard){ skipped.Add(next); continue; }
+            if(Runtime.hand.Count>=8){
+                skipped.Add(Runtime.hand[0]);
+                Runtime.hand.RemoveAt(0);
+            }
+            Runtime.hand.Add(next);
+            break;
+        }
+        foreach(var card in skipped)Runtime.deck.Discard(card);
     }
 
     int DrawCards(int drawCount)

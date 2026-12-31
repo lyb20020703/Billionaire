@@ -85,7 +85,8 @@ public sealed class RunGuide
         float progress=1-player.balance/(float)PlayerState.StartingBalance;
         string pace=progress>=1?"已花光！负债越多，评级越高":
             progress>=target+.02f?"进度领先":progress<target-.012f?"进度落后，瞄准高消费店":"稳步推进";
-        hint.text=player.mapPosition==0?"七天花光一亿！点击转盘停针，走到店铺消费":
+        hint.text=player.stopsSinceBattle>=4 && player.currentSpendPower>0?"下一店双倍订单！消费、目标、欠条奖励 ×2":
+            player.mapPosition==0?"七天花光一亿！点击转盘停针，走到店铺消费":
             player.currentSpendPower<=0?"消费力耗尽，先找爱心恢复":
             progress>=1?pace:$"已花 {progress*100:0.#}%   /   {pace}   ·   还差 {player.balance:N0} 元";
     }

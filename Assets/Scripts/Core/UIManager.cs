@@ -1981,7 +1981,7 @@ public class UIManager : MonoBehaviour
                 actionA = () =>
                 {
                     var buff = game.Buffs[Random.Range(0, game.Buffs.Count)];
-                    game.AddBuff(buff);
+                    game.AddBuff(buff, returnToMap: false);
                     return;
                 };
                 actionB = () =>

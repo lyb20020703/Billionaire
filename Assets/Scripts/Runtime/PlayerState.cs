@@ -15,6 +15,7 @@ public class PlayerState
     public int diceRemaining;
     public int mapPosition;
     public int lastDiceRoll;
+    public int stopsSinceBattle;
     public int lastTriggeredPosition;
     public List<CardData> deck = new List<CardData>();
     public List<BuffData> buffs = new List<BuffData>();
@@ -33,6 +34,7 @@ public class PlayerState
         diceRemaining = 4;
         mapPosition = 0;
         lastDiceRoll = 0;
+        stopsSinceBattle = 0;
         lastTriggeredPosition = -1;
         deck = GameDatabase.CreateStarterDeck();
         buffs.Clear();
